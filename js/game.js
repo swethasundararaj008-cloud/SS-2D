@@ -138,6 +138,8 @@
   let audioContext;
   let player;
   let enemies = [];
+  let floatingObstacles = [];
+  let currents = [];
   let pickups = [];
   let particles = [];
   let pickupEffects = [];
@@ -195,7 +197,10 @@
       createEnemy(810, 420, "gator"),
       createEnemy(780, 100, "snake"),
       createEnemy(150, 440, "snake"),
+      createEnemy(levelNumber === 2 ? 560 : 490, levelNumber === 2 ? 360 : 445, "frog"),
     ];
+    floatingObstacles = createFloatingObstacles();
+    currents = createCurrents();
     biome = createBiome();
     pickups = Array.from({ length: activeLevel.pickupCount || 12 }, (_, index) => createPickup(index));
     levelLabel.textContent = `LEVEL 0${levelNumber} // ${activeLevel.name}`;
@@ -302,13 +307,38 @@
     return {
       x,
       y,
-      radius: type === "gator" ? 23 : 12,
+      radius: type === "gator" ? 23 : type === "frog" ? 9 : 12,
       type,
       angle: random(0, Math.PI * 2),
       wanderAngle: random(0, Math.PI * 2),
-      speed: type === "gator" ? 42 : 58,
+      speed: type === "gator" ? 42 : type === "frog" ? 36 : 58,
       phase: random(0, 10),
     };
+  }
+
+  function createFloatingObstacles() {
+    const data = levelNumber === 2
+      ? [
+          { x: 315, y: 455, radius: 15, axis: "x", range: 70, speed: 0.8, phase: 0.2 },
+          { x: 755, y: 330, radius: 18, axis: "y", range: 48, speed: 0.65, phase: 1.4 },
+        ]
+      : [
+          { x: 360, y: 405, radius: 16, axis: "x", range: 58, speed: 0.72, phase: 0 },
+          { x: 705, y: 165, radius: 14, axis: "y", range: 42, speed: 0.86, phase: 1.1 },
+        ];
+    return data.map((obstacle) => ({ ...obstacle, originX: obstacle.x, originY: obstacle.y }));
+  }
+
+  function createCurrents() {
+    return levelNumber === 2
+      ? [
+          { x: 315, y: 455, rx: 82, ry: 42, forceX: 34, forceY: -18, label: "CURRENT" },
+          { x: 755, y: 330, rx: 78, ry: 38, forceX: -28, forceY: 24, label: "CURRENT" },
+        ]
+      : [
+          { x: 360, y: 405, rx: 92, ry: 45, forceX: 30, forceY: 16, label: "CURRENT" },
+          { x: 705, y: 165, rx: 68, ry: 36, forceX: -26, forceY: 18, label: "CURRENT" },
+        ];
   }
 
   function createPickup(index) {
@@ -442,6 +472,7 @@
     }
 
     updateMechanisms(dt);
+    updateMovingHazards();
 
     player.invulnerable = Math.max(0, player.invulnerable - dt);
     const left = keys.has("ArrowLeft") || keys.has("KeyA");
@@ -487,6 +518,7 @@
 
     player.x += player.vx * dt;
     player.y += player.vy * dt;
+    applyCurrentForce(dt);
     resolveTerrainCollisions();
     applyWorldBounds();
 
@@ -543,9 +575,37 @@
       enemy.angle = Math.PI - enemy.angle;
       enemy.x = clamp(enemy.x, 24, WORLD.width - 24);
     }
+
     if (enemy.y < 64 || enemy.y > WORLD.height - 24) {
       enemy.angle = -enemy.angle;
       enemy.y = clamp(enemy.y, 64, WORLD.height - 24);
+    }
+
+  }
+
+  function updateMovingHazards() {
+    const time = performance.now() / 1000;
+    for (const obstacle of floatingObstacles) {
+      const offset = Math.sin(time * obstacle.speed + obstacle.phase) * obstacle.range;
+      obstacle.x = obstacle.originX + (obstacle.axis === "x" ? offset : 0);
+      obstacle.y = obstacle.originY + (obstacle.axis === "y" ? offset : 0);
+    }
+  }
+
+  function applyCurrentForce(dt) {
+    let inCurrent = false;
+    for (const current of currents) {
+      if (ellipseContains(current, player.x, player.y, player.radius)) {
+        player.vx += current.forceX * dt;
+        player.vy += current.forceY * dt;
+        stamina = clamp(stamina - 9 * dt, 0, 100);
+        inCurrent = true;
+      }
+    }
+    if (inCurrent) {
+      player.currentPenalty = Math.min(1, (player.currentPenalty || 0) + dt * 2);
+    } else {
+      player.currentPenalty = Math.max(0, (player.currentPenalty || 0) - dt * 3);
     }
   }
 
@@ -705,6 +765,8 @@
     drawShallowPools();
     drawDeepWater();
     drawWaterChannels();
+    drawCurrents();
+    drawFloatingObstacles();
     drawBridges();
     drawMud();
     drawLogs();
@@ -945,6 +1007,53 @@
         ctx.ellipse(water.x + offset, water.y + i * 8 - 12, water.rx * (0.26 + i * 0.12), 3, 0, 0, Math.PI * 2);
         ctx.stroke();
       }
+
+      ctx.restore();
+    }
+  }
+
+  function drawCurrents() {
+    const time = performance.now() / 1000;
+    for (const current of currents) {
+      ctx.save();
+      ctx.strokeStyle = levelNumber === 2
+        ? "rgba(143, 208, 246, 0.42)"
+        : "rgba(198, 234, 181, 0.38)";
+      ctx.lineWidth = 2;
+      for (let i = -2; i <= 2; i++) {
+        const offset = ((time * 26 + i * 18) % 52) - 26;
+        ctx.beginPath();
+        ctx.moveTo(current.x - current.rx * 0.6 + offset, current.y + i * 10);
+        ctx.bezierCurveTo(
+          current.x - current.rx * 0.2,
+          current.y + i * 10 - 7,
+          current.x + current.rx * 0.25,
+          current.y + i * 10 + 7,
+          current.x + current.rx * 0.65 + offset,
+          current.y + i * 10
+        );
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+  }
+
+  function drawFloatingObstacles() {
+    const time = performance.now() / 1000;
+    for (const obstacle of floatingObstacles) {
+      ctx.save();
+      ctx.translate(obstacle.x, obstacle.y);
+      ctx.rotate(Math.sin(time * 0.7 + obstacle.phase) * 0.16);
+      ctx.fillStyle = levelNumber === 2 ? "#3f4b45" : "#4f4935";
+      ctx.beginPath();
+      ctx.ellipse(0, 0, obstacle.radius * 1.45, obstacle.radius * 0.72, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = levelNumber === 2 ? "#6a7468" : "#7a6a49";
+      ctx.beginPath();
+      ctx.ellipse(-obstacle.radius * 0.25, -obstacle.radius * 0.12, obstacle.radius * 0.65, obstacle.radius * 0.23, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#a7b38d";
+      ctx.fillRect(-obstacle.radius * 0.55, -2, obstacle.radius * 0.35, 3);
       ctx.restore();
     }
   }
@@ -1338,7 +1447,11 @@
     ctx.save();
     ctx.translate(enemy.x, enemy.y);
     ctx.rotate(enemy.angle);
-    ctx.fillStyle = enemy.type === "gator" ? "#3d5f3f" : "#7b8b3e";
+    ctx.fillStyle = enemy.type === "gator"
+      ? "#3d5f3f"
+      : enemy.type === "frog"
+        ? "#70b45c"
+        : "#7b8b3e";
     ctx.beginPath();
     if (enemy.type === "gator") {
       ctx.ellipse(0, 0, enemy.radius * 1.25, enemy.radius * 0.62, 0, 0, Math.PI * 2);
@@ -1352,6 +1465,16 @@
       ctx.fillStyle = "#e8efc8";
       ctx.fillRect(8, -7, 4, 3);
       ctx.fillRect(8, 4, 4, 3);
+    } else if (enemy.type === "frog") {
+      ctx.beginPath();
+      ctx.ellipse(0, 0, enemy.radius, enemy.radius * 0.72, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#d6e68b";
+      ctx.fillRect(-6, -5, 4, 4);
+      ctx.fillRect(2, -5, 4, 4);
+      ctx.fillStyle = "#2a432c";
+      ctx.fillRect(-5, -4, 2, 2);
+      ctx.fillRect(3, -4, 2, 2);
     } else {
       ctx.ellipse(0, 0, enemy.radius * 1.5, enemy.radius * 0.55, 0, 0, Math.PI * 2);
       ctx.fill();
@@ -1420,6 +1543,13 @@
 
     ctx.fillStyle = "#b9ef45";
     ctx.fillRect(facingLeft ? -16 : facingRight ? 11 : -3, -5, 5, 5);
+    if (player.currentPenalty > 0) {
+      ctx.strokeStyle = `rgba(112, 200, 235, ${0.45 + player.currentPenalty * 0.35})`;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(0, 0, 23 + player.currentPenalty * 4, 0, Math.PI * 2);
+      ctx.stroke();
+    }
     ctx.restore();
   }
 
@@ -1550,6 +1680,9 @@
         player.vx *= 0.25;
         player.vy *= 0.25;
       }
+    }
+    for (const obstacle of floatingObstacles) {
+      resolveCircleCollision(obstacle.x, obstacle.y, obstacle.radius);
     }
     for (const gate of activeLevel.gates) {
       if (mechanismState.gates[gate.id] < 0.92) resolveGateCollision(gate);
