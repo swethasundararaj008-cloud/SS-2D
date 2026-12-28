@@ -104,7 +104,7 @@ canvas {
   position: absolute;
   inset: 18px 18px auto;
   display: grid;
-  grid-template-columns: minmax(130px, 1fr) minmax(130px, 1fr) auto auto;
+  grid-template-columns: minmax(130px, 1fr) minmax(130px, 1fr) repeat(3, auto);
   gap: 12px;
   pointer-events: none;
 }
@@ -589,8 +589,12 @@ footer b {
     padding: 7px 9px;
   }
 
-  .hud-item.compact {
+  .hud-item.compact:not(.score-item) {
     display: none;
+  }
+
+  .hud-item.score-item {
+    grid-column: 1 / -1;
   }
 }
 

@@ -22,6 +22,7 @@
   const timerElement = document.getElementById("timer");
   const footerTimer = document.getElementById("footerTimer");
   const suppliesElement = document.getElementById("supplies");
+  const scoreElement = document.getElementById("score");
   const resultEyebrow = document.getElementById("resultEyebrow");
   const resultTitle = document.getElementById("resultTitle");
   const resultMessage = document.getElementById("resultMessage");
@@ -48,12 +49,15 @@
   let stamina = 100;
   let exhausted = false;
   let supplies = 0;
+  let score = 0;
   let soundEnabled = true;
   let audioContext;
   let player;
   let enemies = [];
   let pickups = [];
   let particles = [];
+  let pickupEffects = [];
+  let rewardPopups = [];
   let ripples = [];
   let biome = {};
 
@@ -76,8 +80,11 @@
     stamina = 100;
     exhausted = false;
     supplies = 0;
+    score = 0;
     particles = [];
     ripples = [];
+    pickupEffects = [];
+    rewardPopups = [];
     player = {
       x: LEVEL_ONE.start.x,
       y: LEVEL_ONE.start.y,
@@ -96,8 +103,8 @@
       createEnemy(780, 100, "snake"),
       createEnemy(150, 440, "snake"),
     ];
-    pickups = Array.from({ length: 8 }, (_, index) => createPickup(index));
     biome = createBiome();
+    pickups = Array.from({ length: 12 }, (_, index) => createPickup(index));
     updateHud();
   }
 
@@ -175,17 +182,26 @@
       y = random(70, WORLD.height - 60);
     } while (
       Math.hypot(x - LEVEL_ONE.start.x, y - LEVEL_ONE.start.y) < 100 ||
-      Math.hypot(x - LEVEL_ONE.exit.x, y - LEVEL_ONE.exit.y) < 90
+      Math.hypot(x - LEVEL_ONE.exit.x, y - LEVEL_ONE.exit.y) < 90 ||
+      !isPickupSpawnSafe(x, y)
     );
 
+    const types = ["crate", "berry", "medkit", "ration", "berry", "crate", "ration", "berry", "medkit", "crate", "crate", "crate"];
     return {
       x,
       y,
       radius: 11,
-      type: index % 3 === 0 ? "medkit" : "crate",
+      type: types[index],
       phase: random(0, Math.PI * 2),
       collected: false,
     };
+  }
+
+  function isPickupSpawnSafe(x, y) {
+    if (biome.deepWater.some((water) => ellipseContains(water, x, y, 0))) return false;
+    if (biome.stones.some((stone) => distance({ x, y }, stone) < stone.size + 18)) return false;
+    if (biome.trees.some((tree) => distance({ x, y }, tree) < 40 * tree.scale)) return false;
+    return true;
   }
 
   function startGame() {
@@ -200,10 +216,12 @@
   function finishGame(won) {
     if (state !== "playing") return;
     state = "ended";
+    if (won) score += 1000 + Math.ceil(GAME_DURATION - elapsed) * 10;
+    updateHud();
     resultEyebrow.textContent = won ? "RESCUE CONFIRMED" : "THE SWAMP WON";
     resultTitle.textContent = won ? "You survived" : "You didn't make it";
     resultMessage.textContent = won
-      ? `You escaped with ${supplies} supply${supplies === 1 ? "" : "ies"} collected.`
+      ? `You escaped with ${supplies} supplies. Final score: ${score}.`
       : "The swamp keeps its secrets. Try another route.";
     gameOverScreen.classList.remove("hidden");
     tone(won ? 440 : 110, won ? 0.25 : 0.45, won ? "sine" : "sawtooth");
@@ -281,11 +299,7 @@
     for (const enemy of enemies) updateEnemy(enemy, dt);
     for (const pickup of pickups) {
       if (!pickup.collected && distance(player, pickup) < player.radius + pickup.radius + 5) {
-        pickup.collected = true;
-        supplies++;
-        health = clamp(health + (pickup.type === "medkit" ? 24 : 8), 0, 100);
-        burst(pickup.x, pickup.y, pickup.type === "medkit" ? "#df5c45" : "#b9ef45", 14);
-        tone(pickup.type === "medkit" ? 520 : 380, 0.12, "sine");
+        collectPickup(pickup);
       }
     }
 
@@ -312,6 +326,7 @@
 
     if (health <= 0) finishGame(false);
     updateParticles(dt);
+    updatePickupEffects(dt);
     updateHud();
   }
 
@@ -349,6 +364,27 @@
         color,
       });
     }
+
+  }
+
+  function collectPickup(pickup) {
+    pickup.collected = true;
+    const rewards = {
+      crate: { score: 300, health: 8, stamina: 0, color: "#b9ef45", tone: 340 },
+      berry: { score: 150, health: 0, stamina: 38, color: "#dc68d3", tone: 640 },
+      medkit: { score: 250, health: 24, stamina: 0, color: "#f06a43", tone: 520 },
+      ration: { score: 200, health: 10, stamina: 15, color: "#e7c56b", tone: 410 },
+    };
+    const reward = rewards[pickup.type];
+    if (pickup.type === "crate") supplies++;
+    health = clamp(health + reward.health, 0, 100);
+    stamina = clamp(stamina + reward.stamina, 0, 100);
+    if (stamina >= 28) exhausted = false;
+    score += reward.score;
+    burst(pickup.x, pickup.y, reward.color, 18);
+    pickupEffects.push({ x: pickup.x, y: pickup.y, life: 0.55, color: reward.color });
+    rewardPopups.push({ x: pickup.x, y: pickup.y - 20, text: `+${reward.score}`, life: 1, color: reward.color });
+    tone(reward.tone, 0.14, "sine");
   }
 
   function updateParticles(dt) {
@@ -358,6 +394,16 @@
       particle.life -= dt;
     });
     particles = particles.filter((particle) => particle.life > 0);
+  }
+
+  function updatePickupEffects(dt) {
+    pickupEffects.forEach((effect) => { effect.life -= dt; });
+    pickupEffects = pickupEffects.filter((effect) => effect.life > 0);
+    rewardPopups.forEach((popup) => {
+      popup.life -= dt;
+      popup.y -= 24 * dt;
+    });
+    rewardPopups = rewardPopups.filter((popup) => popup.life > 0);
   }
 
   function updateHud() {
@@ -379,6 +425,7 @@
     timerElement.textContent = formatted;
     footerTimer.textContent = formatted;
     suppliesElement.textContent = `${supplies} / ${SUPPLY_GOAL}`;
+    scoreElement.textContent = String(score).padStart(6, "0");
   }
 
   function draw() {
@@ -389,6 +436,8 @@
     enemies.forEach(drawEnemy);
     drawPlayer();
     particles.forEach(drawParticle);
+    pickupEffects.forEach(drawPickupEffect);
+    rewardPopups.forEach(drawRewardPopup);
     drawFog();
     drawVignette();
   }
@@ -717,17 +766,57 @@
     ctx.save();
     ctx.translate(pickup.x, pickup.y + bob);
     ctx.shadowBlur = 18;
-    ctx.shadowColor = pickup.type === "medkit" ? "#f06a43" : "#b9ef45";
-    ctx.fillStyle = pickup.type === "medkit" ? "#d95d43" : "#b9ef45";
-    ctx.fillRect(-9, -9, 18, 18);
+    const pulse = 1 + Math.sin(performance.now() / 180 + pickup.phase) * 0.08;
+    ctx.scale(pulse, pulse);
+    const colors = { crate: "#b9ef45", berry: "#dc68d3", medkit: "#f06a43", ration: "#e7c56b" };
+    ctx.shadowColor = colors[pickup.type];
+    ctx.fillStyle = colors[pickup.type];
+    if (pickup.type === "berry") {
+      ctx.beginPath();
+      ctx.arc(-4, 2, 6, 0, Math.PI * 2);
+      ctx.arc(4, 2, 6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#6f9e45";
+      ctx.fillRect(-1, -8, 2, 5);
+      ctx.fillRect(1, -7, 6, 2);
+    } else if (pickup.type === "ration") {
+      ctx.fillRect(-10, -7, 20, 14);
+      ctx.fillStyle = "#6d4c2e";
+      ctx.fillRect(-7, -4, 14, 8);
+    } else {
+      ctx.fillRect(-9, -9, 18, 18);
+    }
     ctx.shadowBlur = 0;
     ctx.fillStyle = "#07120c";
     if (pickup.type === "medkit") {
       ctx.fillRect(-2, -6, 4, 12);
       ctx.fillRect(-6, -2, 12, 4);
-    } else {
+    } else if (pickup.type === "crate") {
       ctx.fillRect(-5, -3, 10, 6);
+    } else if (pickup.type === "ration") {
+      ctx.fillRect(-5, -1, 10, 2);
     }
+    ctx.restore();
+  }
+
+  function drawPickupEffect(effect) {
+    ctx.save();
+    ctx.globalAlpha = effect.life / 0.55;
+    ctx.strokeStyle = effect.color;
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(effect.x, effect.y, 12 + (0.55 - effect.life) * 55, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawRewardPopup(popup) {
+    ctx.save();
+    ctx.globalAlpha = Math.min(1, popup.life * 2);
+    ctx.fillStyle = popup.color;
+    ctx.font = "700 13px monospace";
+    ctx.textAlign = "center";
+    ctx.fillText(popup.text, popup.x, popup.y);
     ctx.restore();
   }
 
