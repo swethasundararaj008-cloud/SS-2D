@@ -42,6 +42,7 @@
   const objectiveHazards = document.getElementById("objectiveHazards");
   const objectiveStamina = document.getElementById("objectiveStamina");
   const objectiveExit = document.getElementById("objectiveExit");
+  const poisonWarningElement = document.getElementById("poisonWarning");
 
   const WORLD = { width: 960, height: 540 };
   const WORLD_BOUNDS = { left: 26, right: 934, top: 26, bottom: 518 };
@@ -152,6 +153,15 @@
     recoveryPoints: [
       { x: 460, y: 245, radius: 36, label: "CAMP E" },
     ],
+    toxicZones: [
+      { x: 235, y: 320, rx: 82, ry: 50, drain: 10, damage: 8 },
+      { x: 570, y: 180, rx: 95, ry: 55, drain: 13, damage: 10 },
+      { x: 745, y: 365, rx: 74, ry: 48, drain: 11, damage: 9 },
+    ],
+    safeAreas: [
+      { x: 460, y: 245, radius: 46, label: "SAFE LIGHT" },
+      { x: 105, y: 95, radius: 42, label: "SANCTUARY" },
+    ],
     pools: [
       { x: 290, y: 320, rx: 72, ry: 24 },
       { x: 645, y: 120, rx: 82, ry: 27 },
@@ -190,6 +200,10 @@
   let lastExitWarning = -1;
   let hazardHits = 0;
   let hazardCooldown = 0;
+  let poisonTimer = 0;
+  let poisonWarning = "";
+  let poisonWarningTimer = 0;
+  let poisonFlash = 0;
   let supplies = 0;
   let score = 0;
   let soundEnabled = true;
@@ -244,6 +258,10 @@
     lastExitWarning = -1;
     hazardHits = 0;
     hazardCooldown = 0;
+    poisonTimer = 0;
+    poisonWarning = "";
+    poisonWarningTimer = 0;
+    poisonFlash = 0;
     supplies = 0;
     if (!preserveScore) score = 0;
     particles = [];
@@ -665,6 +683,7 @@
 
     updateMechanisms(dt);
     updateMovingHazards();
+    updatePoison(dt);
     hazardCooldown = Math.max(0, hazardCooldown - dt);
 
     player.invulnerable = Math.max(0, player.invulnerable - dt);
@@ -748,6 +767,8 @@
     }
 
     if (health <= 0) finishGame(false);
+    poisonWarningTimer = Math.max(0, poisonWarningTimer - dt);
+    poisonFlash = Math.max(0, poisonFlash - dt);
     updateParticles(dt);
     updatePickupEffects(dt);
     updateHud();
@@ -783,6 +804,39 @@
       const offset = Math.sin(time * obstacle.speed + obstacle.phase) * obstacle.range;
       obstacle.x = obstacle.originX + (obstacle.axis === "x" ? offset : 0);
       obstacle.y = obstacle.originY + (obstacle.axis === "y" ? offset : 0);
+    }
+
+  }
+
+  function updatePoison(dt) {
+    if (levelNumber !== 3) return;
+    const toxicZone = activeLevel.toxicZones.find((zone) =>
+      ellipseContains(zone, player.x, player.y, player.radius)
+    );
+    const safeArea = activeLevel.safeAreas.find(
+      (area) => distance(player, area) < area.radius
+    );
+
+    if (toxicZone && !safeArea) {
+      poisonTimer += dt;
+      stamina = clamp(stamina - toxicZone.drain * dt, 0, staminaLimit);
+      health = clamp(health - toxicZone.damage * dt, 0, 100);
+      poisonFlash = 0.22;
+      poisonWarning = "POISONED — MOVE TO SAFE LIGHT";
+      poisonWarningTimer = 1.1;
+      if (poisonTimer >= 1.2) {
+        player.invulnerable = Math.max(player.invulnerable, 0.18);
+        poisonTimer = 0;
+        tone(90, 0.08, "sawtooth");
+      }
+    } else {
+      poisonTimer = Math.max(0, poisonTimer - dt * 2.5);
+      if (safeArea) {
+        stamina = clamp(stamina + 28 * dt, 0, staminaLimit);
+        health = clamp(health + 5 * dt, 0, 100);
+        poisonWarning = "SAFE LIGHT — RECOVERING";
+        poisonWarningTimer = 0.8;
+      }
     }
   }
 
@@ -937,6 +991,14 @@
     suppliesElement.textContent = `${supplies} / ${supplyGoal}`;
     scoreElement.textContent = String(score).padStart(6, "0");
     updateObjectivePanel();
+    updatePoisonWarning();
+  }
+
+  function updatePoisonWarning() {
+    const visible = levelNumber === 3 && poisonWarningTimer > 0;
+    poisonWarningElement.classList.toggle("hidden", !visible);
+    poisonWarningElement.classList.toggle("safe", poisonWarning.includes("SAFE"));
+    poisonWarningElement.textContent = poisonWarning;
   }
 
   function updateObjectivePanel() {
@@ -1024,6 +1086,69 @@
     drawGates();
     drawSwitches();
     drawLevelMarkers();
+    drawToxicZones();
+    drawSafeAreas();
+  }
+
+  function drawToxicZones() {
+    if (levelNumber !== 3) return;
+    const time = performance.now() / 1000;
+    for (const zone of activeLevel.toxicZones) {
+      ctx.save();
+      ctx.fillStyle = "rgba(83, 191, 47, 0.16)";
+      ctx.beginPath();
+      ctx.ellipse(zone.x, zone.y, zone.rx, zone.ry, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = "rgba(184, 255, 75, 0.34)";
+      ctx.lineWidth = 2;
+      ctx.setLineDash([9, 8]);
+      ctx.beginPath();
+      ctx.ellipse(zone.x, zone.y, zone.rx + Math.sin(time * 1.4) * 3, zone.ry, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = "rgba(204, 255, 108, 0.42)";
+      for (let i = 0; i < 8; i++) {
+        const angle = time * 0.55 + i * 0.8;
+        const x = zone.x + Math.cos(angle) * zone.rx * 0.65;
+        const y = zone.y + Math.sin(angle) * zone.ry * 0.55;
+        ctx.beginPath();
+        ctx.arc(x, y, 2 + (i % 3), 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+  }
+
+  function drawSafeAreas() {
+    if (levelNumber !== 3) return;
+    const time = performance.now() / 1000;
+    for (const area of activeLevel.safeAreas) {
+      ctx.save();
+      ctx.translate(area.x, area.y);
+      ctx.fillStyle = "rgba(112, 216, 192, 0.09)";
+      ctx.beginPath();
+      ctx.arc(0, 0, area.radius, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = "rgba(112, 216, 192, 0.52)";
+      ctx.lineWidth = 2;
+      ctx.setLineDash([6, 7]);
+      ctx.beginPath();
+      ctx.arc(0, 0, area.radius + Math.sin(time * 2) * 3, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.shadowBlur = 18;
+      ctx.shadowColor = "#70d8c0";
+      ctx.fillStyle = "#70d8c0";
+      ctx.beginPath();
+      ctx.arc(0, 0, 8, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = "#d8fff6";
+      ctx.font = "600 10px monospace";
+      ctx.textAlign = "center";
+      ctx.fillText(area.label, 0, area.radius + 16);
+      ctx.restore();
+    }
   }
 
   function drawSunRays() {
@@ -1931,6 +2056,12 @@
 
     ctx.fillStyle = "#b9ef45";
     ctx.fillRect(facingLeft ? -16 : facingRight ? 11 : -3, -5, 5, 5);
+    if (poisonFlash > 0) {
+      ctx.globalCompositeOperation = "screen";
+      ctx.fillStyle = `rgba(166, 255, 82, ${poisonFlash * 2.2})`;
+      ctx.fillRect(-18, -27, 36, 48);
+      ctx.globalCompositeOperation = "source-over";
+    }
     if (player.currentPenalty > 0) {
       ctx.strokeStyle = `rgba(112, 200, 235, ${0.45 + player.currentPenalty * 0.35})`;
       ctx.lineWidth = 2;

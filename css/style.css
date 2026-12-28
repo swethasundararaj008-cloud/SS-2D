@@ -237,6 +237,35 @@ canvas {
   color: #87e8ff;
 }
 
+.poison-warning {
+  position: absolute;
+  z-index: 5;
+  left: 50%;
+  bottom: 88px;
+  padding: 8px 14px;
+  border: 1px solid rgba(175, 255, 76, 0.55);
+  background: rgba(34, 67, 22, 0.88);
+  color: #c9ff88;
+  font-size: 0.58rem;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  transform: translateX(-50%);
+  box-shadow: 0 0 24px rgba(154, 255, 74, 0.22);
+  pointer-events: none;
+  animation: poisonPulse 700ms ease-in-out infinite alternate;
+}
+
+.poison-warning.hidden {
+  display: none;
+}
+
+.poison-warning.safe {
+  border-color: rgba(112, 216, 192, 0.55);
+  background: rgba(15, 52, 48, 0.88);
+  color: #70d8c0;
+  box-shadow: 0 0 24px rgba(112, 216, 192, 0.22);
+}
+
 .overlay {
   position: absolute;
   inset: 0;
@@ -695,6 +724,11 @@ footer b {
   from {
     opacity: 0;
     transform: translateY(10px) scale(0.985);
+  }
+
+  @keyframes poisonPulse {
+    from { opacity: 0.72; transform: translateX(-50%) scale(0.98); }
+    to { opacity: 1; transform: translateX(-50%) scale(1); }
   }
   to {
     opacity: 1;

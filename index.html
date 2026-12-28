@@ -66,6 +66,7 @@
               <div><b>10</b><span><strong>CURRENTS</strong>Water currents push you off course and drain stamina. Avoid floating debris.</span></div>
               <div><b>11</b><span><strong>MIDNIGHT LIMIT</strong>Level 2 has a 72 stamina cap, fewer recovery items, and costly switch activation.</span></div>
               <div><b>12</b><span><strong>LEVEL 3</strong>Complete Level 2 to enter the Toxic Sanctuary with poisonous water, ruins, and three switches.</span></div>
+              <div><b>13</b><span><strong>TOXIC ZONES</strong>Green zones drain stamina and health. Reach safe lights to recover.</span></div>
             </div>
             <button id="backButton" class="primary-button" type="button">BACK TO MENU</button>
           </div>
@@ -129,6 +130,8 @@
           <div><span>STAMINA</span><b id="objectiveStamina">72%</b></div>
           <div><span>REACH EXIT</span><b id="objectiveExit">PENDING</b></div>
         </div>
+
+        <div id="poisonWarning" class="poison-warning hidden" aria-live="assertive">POISONED — MOVE TO SAFE LIGHT</div>
 
         <div class="touch-controls" aria-label="Touch controls">
           <div class="dpad">
