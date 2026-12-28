@@ -42,6 +42,7 @@
   let pickups = [];
   let particles = [];
   let ripples = [];
+  let biome = {};
 
   const random = (min, max) => Math.random() * (max - min) + min;
   const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
@@ -53,6 +54,7 @@
     canvas.width = Math.round(rect.width * ratio);
     canvas.height = Math.round(rect.height * ratio);
     ctx.setTransform(canvas.width / WORLD.width, 0, 0, canvas.height / WORLD.height, 0, 0);
+    ctx.imageSmoothingEnabled = false;
   }
 
   function resetGame() {
@@ -77,7 +79,52 @@
       createEnemy(150, 440, "snake"),
     ];
     pickups = Array.from({ length: 8 }, (_, index) => createPickup(index));
+    biome = createBiome();
     updateHud();
+  }
+
+  function createBiome() {
+    let seed = 7319;
+    const seededRandom = () => {
+      seed = (seed * 9301 + 49297) % 233280;
+      return seed / 233280;
+    };
+    const range = (min, max) => min + seededRandom() * (max - min);
+    const grass = Array.from({ length: 155 }, () => ({
+      x: range(8, WORLD.width - 8),
+      y: range(58, WORLD.height - 8),
+      size: range(3, 9),
+      phase: range(0, Math.PI * 2),
+      tone: Math.floor(range(0, 3)),
+    }));
+    const stones = Array.from({ length: 29 }, () => ({
+      x: range(20, WORLD.width - 20),
+      y: range(68, WORLD.height - 20),
+      size: range(4, 13),
+      shade: Math.floor(range(0, 3)),
+    }));
+    const mud = Array.from({ length: 13 }, () => ({
+      x: range(45, WORLD.width - 45),
+      y: range(82, WORLD.height - 35),
+      rx: range(18, 48),
+      ry: range(8, 21),
+      angle: range(-0.5, 0.5),
+    }));
+    const trees = [
+      { x: 58, y: 105, scale: 1.25 },
+      { x: 895, y: 105, scale: 1.05 },
+      { x: 75, y: 475, scale: 1.18 },
+      { x: 900, y: 470, scale: 1.25 },
+      { x: 475, y: 78, scale: 0.82 },
+      { x: 512, y: 486, scale: 0.74 },
+    ];
+    const lilies = Array.from({ length: 24 }, () => ({
+      x: range(160, WORLD.width - 160),
+      y: range(120, WORLD.height - 90),
+      size: range(4, 10),
+      phase: range(0, Math.PI * 2),
+    }));
+    return { grass, stones, mud, trees, lilies };
   }
 
   function createEnemy(x, y, type) {
@@ -273,59 +320,167 @@
     enemies.forEach(drawEnemy);
     drawPlayer();
     particles.forEach(drawParticle);
+    drawFog();
     drawVignette();
   }
 
   function drawSwamp() {
     const gradient = ctx.createLinearGradient(0, 0, 0, WORLD.height);
-    gradient.addColorStop(0, "#173b2b");
-    gradient.addColorStop(1, "#091912");
+    gradient.addColorStop(0, "#1d4934");
+    gradient.addColorStop(0.46, "#173928");
+    gradient.addColorStop(1, "#0a2118");
     ctx.fillStyle = gradient;
     ctx.fillRect(0, 0, WORLD.width, WORLD.height);
 
-    ctx.globalAlpha = 0.16;
-    ctx.fillStyle = "#76a566";
-    for (let i = 0; i < 160; i++) {
-      const x = (i * 97) % WORLD.width;
-      const y = (i * 53) % WORLD.height;
-      ctx.beginPath();
-      ctx.arc(x, y, 1 + (i % 3), 0, Math.PI * 2);
-      ctx.fill();
-    }
-    ctx.globalAlpha = 1;
+    drawWaterChannels();
+    drawMud();
+    drawGrass();
+    drawStones();
+    drawLilies();
+    biome.trees.forEach(drawTree);
+    drawReedBeds();
+  }
 
-    ctx.strokeStyle = "rgba(5, 18, 12, 0.75)";
-    ctx.lineWidth = 10;
+  function drawWaterChannels() {
+    const time = performance.now() / 1000;
+    ctx.save();
+    ctx.globalAlpha = 0.42;
+    ctx.fillStyle = "#0b4b43";
     ctx.beginPath();
-    ctx.moveTo(-20, 120);
-    ctx.bezierCurveTo(240, 55, 310, 210, 540, 130);
-    ctx.bezierCurveTo(760, 55, 820, 175, 990, 105);
-    ctx.stroke();
+    ctx.moveTo(-40, 95);
+    ctx.bezierCurveTo(180, 38, 300, 183, 500, 127);
+    ctx.bezierCurveTo(690, 76, 770, 170, 1000, 102);
+    ctx.lineTo(1000, 188);
+    ctx.bezierCurveTo(760, 250, 675, 159, 506, 205);
+    ctx.bezierCurveTo(298, 260, 174, 120, -40, 178);
+    ctx.closePath();
+    ctx.fill();
 
-    ctx.strokeStyle = "rgba(185, 239, 69, 0.09)";
+    ctx.strokeStyle = "rgba(118, 190, 157, 0.18)";
     ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(-20, 122);
-    ctx.bezierCurveTo(240, 57, 310, 212, 540, 132);
-    ctx.bezierCurveTo(760, 57, 820, 177, 990, 107);
-    ctx.stroke();
+    for (let i = 0; i < 9; i++) {
+      const y = 105 + i * 9 + Math.sin(time * 0.8 + i) * 2;
+      ctx.beginPath();
+      ctx.moveTo(35 + i * 12, y);
+      ctx.bezierCurveTo(250, y - 24, 345, y + 23, 530, y - 4);
+      ctx.bezierCurveTo(730, y - 25, 824, y + 12, 955, y - 7);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
 
-    for (let i = 0; i < 22; i++) {
-      const x = (i * 83 + 34) % WORLD.width;
-      const y = 55 + ((i * 131) % (WORLD.height - 85));
-      drawReed(x, y, i % 3);
+  function drawMud() {
+    for (const patch of biome.mud) {
+      ctx.save();
+      ctx.translate(patch.x, patch.y);
+      ctx.rotate(patch.angle);
+      ctx.fillStyle = "rgba(65, 47, 31, 0.66)";
+      ctx.beginPath();
+      ctx.ellipse(0, 0, patch.rx, patch.ry, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "rgba(111, 81, 48, 0.24)";
+      ctx.beginPath();
+      ctx.ellipse(-patch.rx * 0.2, -2, patch.rx * 0.48, patch.ry * 0.35, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
     }
   }
 
-  function drawReed(x, y, variant) {
-    ctx.strokeStyle = variant === 0 ? "#4d7949" : "#355d3d";
-    ctx.lineWidth = 2;
+  function drawGrass() {
+    const time = performance.now() / 1000;
+    const colors = ["#2f6b3e", "#3e7950", "#557b42"];
+    ctx.lineWidth = 1.5;
+    for (const tuft of biome.grass) {
+      const sway = Math.sin(time * 1.5 + tuft.phase) * 2;
+      ctx.strokeStyle = colors[tuft.tone];
+      ctx.beginPath();
+      ctx.moveTo(tuft.x, tuft.y);
+      ctx.lineTo(tuft.x - tuft.size * 0.45 + sway, tuft.y - tuft.size);
+      ctx.moveTo(tuft.x, tuft.y);
+      ctx.lineTo(tuft.x + sway, tuft.y - tuft.size * 1.15);
+      ctx.moveTo(tuft.x, tuft.y);
+      ctx.lineTo(tuft.x + tuft.size * 0.5 + sway, tuft.y - tuft.size * 0.85);
+      ctx.stroke();
+    }
+  }
+
+  function drawStones() {
+    for (const stone of biome.stones) {
+      const shades = ["#526052", "#687267", "#3f5147"];
+      ctx.fillStyle = shades[stone.shade];
+      ctx.fillRect(stone.x - stone.size * 0.55, stone.y - stone.size * 0.35, stone.size, stone.size * 0.72);
+      ctx.fillStyle = "rgba(198, 211, 183, 0.18)";
+      ctx.fillRect(stone.x - stone.size * 0.35, stone.y - stone.size * 0.28, stone.size * 0.55, 2);
+    }
+  }
+
+  function drawLilies() {
+    const time = performance.now() / 1000;
+    for (const lily of biome.lilies) {
+      const drift = Math.sin(time + lily.phase) * 1.5;
+      ctx.fillStyle = "#376b45";
+      ctx.beginPath();
+      ctx.arc(lily.x + drift, lily.y, lily.size, 0.18, Math.PI * 1.82);
+      ctx.lineTo(lily.x + drift, lily.y);
+      ctx.fill();
+      ctx.fillStyle = "#8ab865";
+      ctx.fillRect(lily.x + drift - 1, lily.y - lily.size * 0.35, 2, 2);
+    }
+  }
+
+  function drawTree(tree) {
+    ctx.save();
+    ctx.translate(tree.x, tree.y);
+    ctx.scale(tree.scale, tree.scale);
+    ctx.fillStyle = "#17251c";
+    ctx.fillRect(-8, -8, 16, 49);
+    ctx.fillStyle = "#2f4a32";
+    ctx.fillRect(-5, -5, 10, 43);
+    ctx.fillStyle = "#31583b";
     ctx.beginPath();
-    ctx.moveTo(x, y);
-    ctx.quadraticCurveTo(x + 4, y - 15, x - 3, y - 32);
-    ctx.moveTo(x + 3, y);
-    ctx.quadraticCurveTo(x + 11, y - 13, x + 9, y - 27);
-    ctx.stroke();
+    ctx.arc(0, -18, 31, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#477648";
+    ctx.beginPath();
+    ctx.arc(-17, -27, 20, 0, Math.PI * 2);
+    ctx.arc(19, -23, 21, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#648a51";
+    ctx.fillRect(-20, -39, 13, 8);
+    ctx.fillRect(11, -32, 16, 7);
+    ctx.restore();
+  }
+
+  function drawReedBeds() {
+    const time = performance.now() / 1000;
+    for (let i = 0; i < 42; i++) {
+      const x = (i * 79 + 18) % WORLD.width;
+      const y = 62 + ((i * 117) % (WORLD.height - 78));
+      const sway = Math.sin(time * 1.2 + i) * 2;
+      ctx.strokeStyle = i % 3 === 0 ? "#5f8b4a" : "#3d6741";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.quadraticCurveTo(x + sway, y - 17, x - 3 + sway, y - 34);
+      ctx.moveTo(x + 4, y);
+      ctx.quadraticCurveTo(x + 7 + sway, y - 12, x + 9 + sway, y - 27);
+      ctx.stroke();
+    }
+  }
+
+  function drawFog() {
+    const time = performance.now() / 1000;
+    ctx.save();
+    ctx.globalCompositeOperation = "screen";
+    ctx.fillStyle = "rgba(157, 181, 155, 0.055)";
+    for (let i = 0; i < 5; i++) {
+      const x = ((time * (8 + i * 2) + i * 260) % (WORLD.width + 240)) - 120;
+      const y = 95 + i * 84;
+      ctx.beginPath();
+      ctx.ellipse(x, y, 130, 24, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
   }
 
   function drawRipples() {
