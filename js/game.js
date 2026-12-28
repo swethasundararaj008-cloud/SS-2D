@@ -42,6 +42,7 @@
   const objectiveHazards = document.getElementById("objectiveHazards");
   const objectiveStamina = document.getElementById("objectiveStamina");
   const objectiveExit = document.getElementById("objectiveExit");
+  const objectiveSequence = document.getElementById("objectiveSequence");
   const poisonWarningElement = document.getElementById("poisonWarning");
 
   const WORLD = { width: 960, height: 540 };
@@ -171,14 +172,17 @@
       { id: "level3_bridge", x: 180, y: 385, radius: 24, label: "ACTIVATE BRIDGE", staminaCost: 12 },
       { id: "level3_gate", x: 405, y: 180, radius: 24, label: "OPEN GATE", staminaCost: 10 },
       { id: "level3_final", x: 735, y: 315, radius: 24, label: "UNLOCK EXIT", staminaCost: 15 },
+      { id: "level3_exit", x: 795, y: 365, radius: 24, label: "FINAL RELEASE", staminaCost: 12 },
     ],
     bridges: [
-      { id: "level3_bridge", switchId: "level3_bridge", x: 310, y: 405, length: 168, width: 34, angle: 0, waterIndex: 0 },
+      { id: "level3_bridge", switchId: "level3_bridge", requiredSwitches: ["level3_bridge", "level3_gate"], timedBy: "level3_gate", duration: 8, x: 310, y: 405, length: 168, width: 34, angle: 0, waterIndex: 0 },
     ],
     gates: [
-      { id: "level3_gate", switchId: "level3_gate", x: 540, y: 260, width: 18, height: 90, angle: 0 },
-      { id: "level3_final", switchId: "level3_final", x: 690, y: 415, width: 18, height: 86, angle: 0 },
+      { id: "level3_gate", switchId: "level3_gate", requiredSwitches: ["level3_gate", "level3_final"], timedBy: "level3_final", duration: 7, x: 540, y: 260, width: 18, height: 90, angle: 0 },
+      { id: "level3_final", switchId: "level3_final", requiredSwitches: ["level3_final", "level3_exit"], timedBy: "level3_exit", duration: 6, x: 690, y: 415, width: 18, height: 86, angle: 0 },
     ],
+    sequence: ["level3_bridge", "level3_gate", "level3_final", "level3_exit"],
+    sequenceWindow: 8,
   };
   const GAME_DURATION = 90;
   const SUPPLY_GOAL = 5;
@@ -219,7 +223,15 @@
   let rewardPopups = [];
   let ripples = [];
   let biome = {};
-  let mechanismState = { switches: {}, bridges: {}, gates: {} };
+  let mechanismState = {
+    switches: {},
+    bridges: {},
+    gates: {},
+    timers: {},
+    sequenceIndex: 0,
+    sequenceDeadline: 0,
+    sequenceLockedUntil: 0,
+  };
 
   const random = (min, max) => Math.random() * (max - min) + min;
   const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
@@ -416,7 +428,15 @@
   }
 
   function createMechanismState() {
-    const state = { switches: {}, bridges: {}, gates: {} };
+    const state = {
+      switches: {},
+      bridges: {},
+      gates: {},
+      timers: {},
+      sequenceIndex: 0,
+      sequenceDeadline: 0,
+      sequenceLockedUntil: 0,
+    };
     activeLevel.switches.forEach((switchData) => { state.switches[switchData.id] = false; });
     activeLevel.bridges.forEach((bridge) => { state.bridges[bridge.id] = 0; });
     activeLevel.gates.forEach((gate) => { state.gates[gate.id] = 0; });
@@ -903,8 +923,22 @@
   }
 
   function updateMechanisms(dt) {
+    const now = performance.now();
+    if (
+      levelNumber === 3 &&
+      mechanismState.sequenceIndex > 0 &&
+      mechanismState.sequenceIndex < activeLevel.sequence.length &&
+      now > mechanismState.sequenceDeadline
+    ) {
+      resetSequence(now + 2400);
+    }
+
     for (const bridge of activeLevel.bridges) {
-      const target = mechanismState.switches[bridge.switchId] ? 1 : 0;
+      const requiredReady = (bridge.requiredSwitches || [bridge.switchId])
+        .every((id) => mechanismState.switches[id]);
+      const timerReady = !bridge.timedBy ||
+        (mechanismState.timers[bridge.timedBy] || 0) > now;
+      const target = requiredReady && timerReady ? 1 : 0;
       mechanismState.bridges[bridge.id] = moveToward(
         mechanismState.bridges[bridge.id],
         target,
@@ -912,7 +946,11 @@
       );
     }
     for (const gate of activeLevel.gates) {
-      const target = mechanismState.switches[gate.switchId] ? 1 : 0;
+      const requiredReady = (gate.requiredSwitches || [gate.switchId])
+        .every((id) => mechanismState.switches[id]);
+      const timerReady = !gate.timedBy ||
+        (mechanismState.timers[gate.timedBy] || 0) > now;
+      const target = requiredReady && timerReady ? 1 : 0;
       mechanismState.gates[gate.id] = moveToward(
         mechanismState.gates[gate.id],
         target,
@@ -930,6 +968,52 @@
   function activateNearbySwitch() {
     const switchData = getNearbySwitch();
     if (!switchData || mechanismState.switches[switchData.id]) return;
+    if (levelNumber === 3 && activeLevel.sequence) {
+      const now = performance.now();
+      if (now < mechanismState.sequenceLockedUntil) {
+        rewardPopups.push({
+          x: switchData.x,
+          y: switchData.y - 25,
+          text: "SEQUENCE LOCKED",
+          life: 1.2,
+          color: "#f06a43",
+        });
+        tone(110, 0.12, "square");
+        return;
+      }
+      if (
+        mechanismState.sequenceIndex > 0 &&
+        now > mechanismState.sequenceDeadline
+      ) {
+        resetSequence(now + 2400);
+        rewardPopups.push({
+          x: switchData.x,
+          y: switchData.y - 25,
+          text: "SEQUENCE TIMEOUT",
+          life: 1.4,
+          color: "#f06a43",
+        });
+        tone(95, 0.18, "sawtooth");
+        return;
+      }
+      const expected = activeLevel.sequence[mechanismState.sequenceIndex];
+      if (switchData.id !== expected) {
+        resetSequence(now + 3200);
+        rewardPopups.push({
+          x: switchData.x,
+          y: switchData.y - 25,
+          text: "WRONG ORDER — RESET",
+          life: 1.4,
+          color: "#f06a43",
+        });
+        tone(95, 0.18, "sawtooth");
+        return;
+      }
+
+      mechanismState.sequenceIndex++;
+      mechanismState.sequenceDeadline =
+        now + activeLevel.sequenceWindow * 1000;
+    }
     const staminaCost = switchData.staminaCost || 0;
     if (stamina < staminaCost) {
       rewardPopups.push({
@@ -944,6 +1028,16 @@
     }
     stamina = clamp(stamina - staminaCost, 0, staminaLimit);
     mechanismState.switches[switchData.id] = true;
+    if (levelNumber === 3 && activeLevel.sequence) {
+      const timedMechanism = [
+        ...activeLevel.bridges,
+        ...activeLevel.gates,
+      ].find((mechanism) => mechanism.timedBy === switchData.id);
+      if (timedMechanism) {
+        mechanismState.timers[switchData.id] =
+          performance.now() + timedMechanism.duration * 1000;
+      }
+    }
     score += 75;
     burst(switchData.x, switchData.y, "#74ddc1", 16);
     rewardPopups.push({
@@ -955,6 +1049,16 @@
     });
     tone(540, 0.12, "square");
     window.setTimeout(() => tone(720, 0.16, "sine"), 120);
+  }
+
+  function resetSequence(lockedUntil) {
+    mechanismState.sequenceIndex = 0;
+    mechanismState.sequenceDeadline = 0;
+    mechanismState.sequenceLockedUntil = lockedUntil;
+    for (const switchData of activeLevel.switches) {
+      mechanismState.switches[switchData.id] = false;
+    }
+    mechanismState.timers = {};
   }
 
   function updatePickupEffects(dt) {
@@ -1025,6 +1129,16 @@
       ? hasEscapeRequirements() ? "COMPLETE" : "BLOCKED"
       : "PENDING";
     objectiveExit.className = atExit && hasEscapeRequirements() ? "complete" : "";
+    if (levelNumber === 3 && activeLevel.sequence) {
+      const sequenceLength = activeLevel.sequence.length;
+      const sequenceIndex = mechanismState.sequenceIndex;
+      objectiveSequence.textContent =
+        sequenceIndex >= sequenceLength
+          ? "SEQUENCE COMPLETE"
+          : `STEP ${sequenceIndex + 1} / ${sequenceLength}`;
+      objectiveSequence.className =
+        sequenceIndex >= sequenceLength ? "complete" : "";
+    }
   }
 
   function draw() {
@@ -1546,6 +1660,9 @@
   function drawBridges() {
     for (const bridge of activeLevel.bridges) {
       const progress = mechanismState.bridges[bridge.id];
+      const timerRemaining = bridge.timedBy
+        ? Math.max(0, (mechanismState.timers[bridge.timedBy] || 0) - performance.now())
+        : 0;
       ctx.save();
       ctx.translate(bridge.x, bridge.y);
       ctx.rotate(bridge.angle);
@@ -1559,6 +1676,10 @@
       ctx.fillStyle = "#d0bd91";
       ctx.fillRect(-bridge.length / 2, -bridge.width / 2, bridge.length, 3);
       ctx.fillRect(-bridge.length / 2, bridge.width / 2 - 3, bridge.length, 3);
+      if (timerRemaining > 0) {
+        ctx.fillStyle = "#caff75";
+        ctx.fillRect(-bridge.length / 2, bridge.width / 2 + 7, bridge.length * (timerRemaining / (bridge.duration * 1000)), 3);
+      }
       ctx.restore();
     }
   }
@@ -1566,6 +1687,9 @@
   function drawGates() {
     for (const gate of activeLevel.gates) {
       const progress = mechanismState.gates[gate.id];
+      const timerRemaining = gate.timedBy
+        ? Math.max(0, (mechanismState.timers[gate.timedBy] || 0) - performance.now())
+        : 0;
       ctx.save();
       ctx.translate(gate.x, gate.y);
       ctx.rotate(gate.angle);
@@ -1575,6 +1699,10 @@
       ctx.fillStyle = levelNumber >= 2 ? "#72abc3" : "#91ac67";
       for (let y = -gate.height / 2 + 8; y < gate.height / 2; y += 16) {
         ctx.fillRect(-gate.width / 2 + 3, y, gate.width - 6, 3);
+      }
+      if (timerRemaining > 0) {
+        ctx.fillStyle = "#caff75";
+        ctx.fillRect(-gate.width / 2 - 6, gate.height / 2 + 8, gate.width + 12, 3);
       }
       ctx.restore();
     }
@@ -1614,6 +1742,20 @@
           switchData.y - 27
         );
         ctx.restore();
+      }
+
+      if (levelNumber === 3 && activeLevel.sequence) {
+        const sequenceIndex = activeLevel.sequence.indexOf(switchData.id);
+        const isNext = sequenceIndex === mechanismState.sequenceIndex;
+        if (isNext && !active) {
+          ctx.save();
+          ctx.strokeStyle = "#baff68";
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(switchData.x, switchData.y, 28 + Math.sin(performance.now() / 180) * 3, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
+        }
       }
     }
   }
