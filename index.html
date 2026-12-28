@@ -14,24 +14,61 @@
           <p class="eyebrow">SILENT ROOM PRESENTS</p>
           <h1>SWAMP <span>SURVIVAL</span></h1>
         </div>
-        <button id="soundButton" class="icon-button" type="button" aria-label="Toggle sound">
-          <span aria-hidden="true">♪</span>
-        </button>
       </header>
 
       <section class="game-card" aria-label="Swamp Survival game">
         <canvas id="gameCanvas" width="960" height="540" aria-label="Swamp Survival play area"></canvas>
 
-        <div id="startScreen" class="overlay">
-          <div class="panel">
-            <p class="eyebrow">THE SUN IS SETTING</p>
-            <h2>Escape the swamp</h2>
-            <p>Collect supplies, avoid predators, and survive until the rescue boat arrives.</p>
-            <button id="startButton" class="primary-button" type="button">START SURVIVAL</button>
-            <div class="controls-hint">
-              <span>MOVE <b>WASD / ARROWS</b></span>
-              <span>SPRINT <b>SHIFT</b></span>
+        <div id="startScreen" class="overlay menu-overlay">
+          <div class="swamp-mist mist-one"></div>
+          <div class="swamp-mist mist-two"></div>
+          <div class="menu-panel">
+            <div class="menu-kicker"><span></span> THE LAST LIGHT <span></span></div>
+            <p class="menu-subtitle">DARK WATER. NO WAY BACK.</p>
+            <h2 class="menu-title">SWAMP<br /><em>SURVIVAL</em></h2>
+            <p class="menu-copy">The rescue boat arrives in ninety seconds.<br />Make every step count.</p>
+            <nav class="menu-actions" aria-label="Main menu">
+              <button id="startButton" class="menu-button primary" type="button">
+                <span class="button-icon">▶</span>
+                <span><b>START</b><small>BEGIN SURVIVAL</small></span>
+              </button>
+              <button id="instructionsButton" class="menu-button" type="button">
+                <span class="button-icon">?</span>
+                <span><b>INSTRUCTIONS</b><small>HOW TO SURVIVE</small></span>
+              </button>
+              <button id="soundButton" class="menu-button" type="button" aria-label="Mute sound">
+                <span id="soundIcon" class="button-icon">♪</span>
+                <span><b>SOUND</b><small id="soundLabel">ON</small></span>
+              </button>
+              <button id="exitButton" class="menu-button exit" type="button">
+                <span class="button-icon">×</span>
+                <span><b>EXIT</b><small>LEAVE THE SWAMP</small></span>
+              </button>
+            </nav>
+            <div class="menu-version">SILENT ROOM // BUILD 01</div>
+          </div>
+        </div>
+
+        <div id="instructionsScreen" class="overlay hidden">
+          <div class="panel instructions-panel">
+            <p class="eyebrow">FIELD NOTES</p>
+            <h2>How to survive</h2>
+            <div class="instruction-grid">
+              <div><b>01</b><span><strong>MOVE</strong>Use WASD or arrow keys. On mobile, use the directional pad.</span></div>
+              <div><b>02</b><span><strong>SPRINT</strong>Hold Shift to move faster, but watch your stamina.</span></div>
+              <div><b>03</b><span><strong>COLLECT</strong>Gather 5 supplies before the rescue timer reaches zero.</span></div>
+              <div><b>04</b><span><strong>AVOID</strong>Alligators and snakes drain health on contact.</span></div>
             </div>
+            <button id="backButton" class="primary-button" type="button">BACK TO MENU</button>
+          </div>
+        </div>
+
+        <div id="exitScreen" class="overlay hidden">
+          <div class="panel">
+            <p class="eyebrow">SIGNAL LOST</p>
+            <h2>Leaving the swamp</h2>
+            <p>Your browser blocked automatic closing. Return to the menu or close this tab manually.</p>
+            <button id="backFromExitButton" class="primary-button" type="button">BACK TO MENU</button>
           </div>
         </div>
 

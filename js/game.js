@@ -5,9 +5,17 @@
   const ctx = canvas.getContext("2d");
   const startScreen = document.getElementById("startScreen");
   const gameOverScreen = document.getElementById("gameOverScreen");
+  const instructionsScreen = document.getElementById("instructionsScreen");
+  const exitScreen = document.getElementById("exitScreen");
   const startButton = document.getElementById("startButton");
+  const instructionsButton = document.getElementById("instructionsButton");
+  const backButton = document.getElementById("backButton");
+  const exitButton = document.getElementById("exitButton");
+  const backFromExitButton = document.getElementById("backFromExitButton");
   const restartButton = document.getElementById("restartButton");
   const soundButton = document.getElementById("soundButton");
+  const soundIcon = document.getElementById("soundIcon");
+  const soundLabel = document.getElementById("soundLabel");
   const healthBar = document.getElementById("healthBar");
   const staminaBar = document.getElementById("staminaBar");
   const timerElement = document.getElementById("timer");
@@ -457,11 +465,33 @@
   });
 
   startButton.addEventListener("click", startGame);
+  instructionsButton.addEventListener("click", () => {
+    startScreen.classList.add("hidden");
+    instructionsScreen.classList.remove("hidden");
+    tone(280, 0.06, "sine");
+  });
+  backButton.addEventListener("click", () => {
+    instructionsScreen.classList.add("hidden");
+    startScreen.classList.remove("hidden");
+  });
+  exitButton.addEventListener("click", () => {
+    window.close();
+    window.setTimeout(() => {
+      startScreen.classList.add("hidden");
+      exitScreen.classList.remove("hidden");
+    }, 250);
+  });
+  backFromExitButton.addEventListener("click", () => {
+    exitScreen.classList.add("hidden");
+    startScreen.classList.remove("hidden");
+  });
   restartButton.addEventListener("click", startGame);
   soundButton.addEventListener("click", () => {
     soundEnabled = !soundEnabled;
-    soundButton.innerHTML = soundEnabled ? '<span aria-hidden="true">♪</span>' : '<span aria-hidden="true">×</span>';
+    soundIcon.textContent = soundEnabled ? "♪" : "×";
+    soundLabel.textContent = soundEnabled ? "ON" : "OFF";
     soundButton.setAttribute("aria-label", soundEnabled ? "Mute sound" : "Enable sound");
+    if (soundEnabled) tone(320, 0.08, "sine");
   });
 
   resizeCanvas();
