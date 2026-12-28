@@ -121,6 +121,15 @@
       size: range(4, 13),
       shade: Math.floor(range(0, 3)),
     }));
+    const logs = [
+      { x: 225, y: 340, length: 76, angle: 0.38, radius: 12 },
+      { x: 565, y: 130, length: 68, angle: -0.52, radius: 11 },
+      { x: 735, y: 410, length: 82, angle: 0.18, radius: 12 },
+    ];
+    const deepWater = [
+      { x: 360, y: 405, rx: 92, ry: 45 },
+      { x: 705, y: 165, rx: 68, ry: 36 },
+    ];
     const mud = Array.from({ length: 13 }, () => ({
       x: range(45, WORLD.width - 45),
       y: range(82, WORLD.height - 35),
@@ -142,7 +151,7 @@
       size: range(4, 10),
       phase: range(0, Math.PI * 2),
     }));
-    return { grass, stones, mud, trees, lilies };
+    return { grass, stones, mud, logs, deepWater, trees, lilies };
   }
 
   function createEnemy(x, y, type) {
@@ -241,8 +250,9 @@
     if (player.moving) {
       dx /= inputMagnitude;
       dy /= inputMagnitude;
+      const terrainMultiplier = getTerrainMultiplier();
       const energyMultiplier = exhausted ? 0.78 : sprinting ? 1.75 : 1;
-      const speed = player.speed * energyMultiplier;
+      const speed = player.speed * energyMultiplier * terrainMultiplier;
       const targetVx = dx * speed;
       const targetVy = dy * speed;
       const acceleration = 1050;
@@ -265,6 +275,7 @@
 
     player.x += player.vx * dt;
     player.y += player.vy * dt;
+    resolveTerrainCollisions();
     applyWorldBounds();
 
     for (const enemy of enemies) updateEnemy(enemy, dt);
@@ -393,8 +404,10 @@
     drawSunRays();
     drawGrassyPath();
     drawShallowPools();
+    drawDeepWater();
     drawWaterChannels();
     drawMud();
+    drawLogs();
     drawGrass();
     drawStones();
     drawLilies();
@@ -463,6 +476,27 @@
         ctx.ellipse(pool.x + offset, pool.y + i * 6 - 6, pool.rx * (0.42 + i * 0.13), 3, 0, 0, Math.PI * 2);
         ctx.stroke();
       }
+
+      ctx.restore();
+    }
+  }
+
+  function drawDeepWater() {
+    const time = performance.now() / 1000;
+    for (const water of biome.deepWater) {
+      ctx.save();
+      ctx.fillStyle = "#154d58";
+      ctx.beginPath();
+      ctx.ellipse(water.x, water.y, water.rx, water.ry, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = "rgba(116, 191, 183, 0.28)";
+      ctx.lineWidth = 2;
+      for (let i = 0; i < 4; i++) {
+        const offset = Math.sin(time * 0.9 + i) * 3;
+        ctx.beginPath();
+        ctx.ellipse(water.x + offset, water.y + i * 8 - 12, water.rx * (0.26 + i * 0.12), 3, 0, 0, Math.PI * 2);
+        ctx.stroke();
+      }
       ctx.restore();
     }
   }
@@ -507,6 +541,24 @@
       ctx.fillStyle = "rgba(111, 81, 48, 0.24)";
       ctx.beginPath();
       ctx.ellipse(-patch.rx * 0.2, -2, patch.rx * 0.48, patch.ry * 0.35, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+  }
+
+  function drawLogs() {
+    for (const log of biome.logs) {
+      ctx.save();
+      ctx.translate(log.x, log.y);
+      ctx.rotate(log.angle);
+      ctx.fillStyle = "#4f3422";
+      ctx.fillRect(-log.length / 2, -log.radius, log.length, log.radius * 2);
+      ctx.fillStyle = "#7b5030";
+      ctx.fillRect(-log.length / 2 + 7, -log.radius + 3, log.length - 14, 4);
+      ctx.fillStyle = "#281e18";
+      ctx.beginPath();
+      ctx.ellipse(log.length / 2, 0, 5, log.radius, 0, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
     }
@@ -789,6 +841,79 @@
     } else if (player.y > WORLD_BOUNDS.bottom) {
       player.y = WORLD_BOUNDS.bottom;
       player.vy = Math.min(0, player.vy);
+    }
+  }
+
+  function getTerrainMultiplier() {
+    const inMud = biome.mud.some((patch) =>
+      ellipseContains(patch, player.x, player.y, player.radius, patch.angle)
+    );
+    return inMud ? 0.58 : 1;
+  }
+
+  function resolveTerrainCollisions() {
+    for (const water of biome.deepWater) {
+      if (ellipseContains(water, player.x, player.y, player.radius)) {
+        const dx = player.x - water.x;
+        const dy = player.y - water.y;
+        const safeRadiusX = water.rx + player.radius;
+        const safeRadiusY = water.ry + player.radius;
+        const ellipseAngle = Math.atan2(dy / safeRadiusY, dx / safeRadiusX);
+        const safeX = water.x + Math.cos(ellipseAngle) * safeRadiusX;
+        const safeY = water.y + Math.sin(ellipseAngle) * safeRadiusY;
+        player.x = safeX;
+        player.y = safeY;
+        player.vx *= -0.18;
+        player.vy *= -0.18;
+      }
+    }
+
+    for (const stone of biome.stones) {
+      resolveCircleCollision(stone.x, stone.y, stone.size * 0.62);
+    }
+    for (const tree of biome.trees) {
+      resolveCircleCollision(tree.x, tree.y, 24 * tree.scale);
+    }
+    for (const log of biome.logs) {
+      const localX = (player.x - log.x) * Math.cos(-log.angle) - (player.y - log.y) * Math.sin(-log.angle);
+      const localY = (player.x - log.x) * Math.sin(-log.angle) + (player.y - log.y) * Math.cos(-log.angle);
+      const closestX = clamp(localX, -log.length / 2, log.length / 2);
+      const closestY = clamp(localY, -log.radius, log.radius);
+      const dx = localX - closestX;
+      const dy = localY - closestY;
+      if (dx * dx + dy * dy < player.radius * player.radius) {
+        const angle = Math.atan2(dy, dx) + log.angle;
+        const push = player.radius - Math.hypot(dx, dy);
+        player.x += Math.cos(angle) * push;
+        player.y += Math.sin(angle) * push;
+        player.vx *= 0.25;
+        player.vy *= 0.25;
+      }
+    }
+  }
+
+  function ellipseContains(ellipse, x, y, padding, rotation = 0) {
+    const dx = x - ellipse.x;
+    const dy = y - ellipse.y;
+    const localX = dx * Math.cos(-rotation) - dy * Math.sin(-rotation);
+    const localY = dx * Math.sin(-rotation) + dy * Math.cos(-rotation);
+    const normalizedX = localX / (ellipse.rx + padding);
+    const normalizedY = localY / (ellipse.ry + padding);
+    return normalizedX * normalizedX + normalizedY * normalizedY < 1;
+  }
+
+  function resolveCircleCollision(x, y, radius) {
+    const dx = player.x - x;
+    const dy = player.y - y;
+    const minimumDistance = player.radius + radius;
+    const currentDistance = Math.hypot(dx, dy);
+    if (currentDistance < minimumDistance) {
+      const angle = currentDistance > 0 ? Math.atan2(dy, dx) : random(0, Math.PI * 2);
+      const push = minimumDistance - currentDistance;
+      player.x += Math.cos(angle) * push;
+      player.y += Math.sin(angle) * push;
+      player.vx *= 0.25;
+      player.vy *= 0.25;
     }
   }
 
