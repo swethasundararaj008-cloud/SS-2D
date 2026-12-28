@@ -28,6 +28,16 @@
 
   const WORLD = { width: 960, height: 540 };
   const WORLD_BOUNDS = { left: 26, right: 934, top: 26, bottom: 518 };
+  const LEVEL_ONE = {
+    name: "FORGOTTEN SWAMP",
+    start: { x: 120, y: 270 },
+    exit: { x: 845, y: 270, radius: 34 },
+    pools: [
+      { x: 315, y: 155, rx: 78, ry: 25 },
+      { x: 650, y: 365, rx: 92, ry: 31 },
+      { x: 520, y: 295, rx: 58, ry: 19 },
+    ],
+  };
   const GAME_DURATION = 90;
   const SUPPLY_GOAL = 5;
   const keys = new Set();
@@ -69,8 +79,8 @@
     particles = [];
     ripples = [];
     player = {
-      x: WORLD.width / 2,
-      y: WORLD.height / 2,
+      x: LEVEL_ONE.start.x,
+      y: LEVEL_ONE.start.y,
       radius: 18,
       speed: 155,
       vx: 0,
@@ -154,7 +164,10 @@
     do {
       x = random(60, WORLD.width - 60);
       y = random(70, WORLD.height - 60);
-    } while (Math.hypot(x - WORLD.width / 2, y - WORLD.height / 2) < 160);
+    } while (
+      Math.hypot(x - LEVEL_ONE.start.x, y - LEVEL_ONE.start.y) < 100 ||
+      Math.hypot(x - LEVEL_ONE.exit.x, y - LEVEL_ONE.exit.y) < 90
+    );
 
     return {
       x,
@@ -265,6 +278,14 @@
       }
     }
 
+    if (
+      supplies >= SUPPLY_GOAL &&
+      distance(player, LEVEL_ONE.exit) < LEVEL_ONE.exit.radius + player.radius
+    ) {
+      finishGame(true);
+      return;
+    }
+
     for (const enemy of enemies) {
       if (distance(player, enemy) < player.radius + enemy.radius && player.invulnerable <= 0) {
         health = clamp(health - (enemy.type === "gator" ? 28 : 15), 0, 100);
@@ -363,12 +384,15 @@
 
   function drawSwamp() {
     const gradient = ctx.createLinearGradient(0, 0, 0, WORLD.height);
-    gradient.addColorStop(0, "#1d4934");
-    gradient.addColorStop(0.46, "#173928");
-    gradient.addColorStop(1, "#0a2118");
+    gradient.addColorStop(0, "#6a9f55");
+    gradient.addColorStop(0.48, "#4e8448");
+    gradient.addColorStop(1, "#315d40");
     ctx.fillStyle = gradient;
     ctx.fillRect(0, 0, WORLD.width, WORLD.height);
 
+    drawSunRays();
+    drawGrassyPath();
+    drawShallowPools();
     drawWaterChannels();
     drawMud();
     drawGrass();
@@ -376,13 +400,78 @@
     drawLilies();
     biome.trees.forEach(drawTree);
     drawReedBeds();
+    drawLevelMarkers();
+  }
+
+  function drawSunRays() {
+    const ray = ctx.createLinearGradient(0, 0, 560, 540);
+    ray.addColorStop(0, "rgba(255, 245, 171, 0.19)");
+    ray.addColorStop(0.45, "rgba(255, 245, 171, 0.06)");
+    ray.addColorStop(1, "rgba(255, 245, 171, 0)");
+    ctx.fillStyle = ray;
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(250, 0);
+    ctx.lineTo(625, WORLD.height);
+    ctx.lineTo(410, WORLD.height);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = "rgba(255, 243, 177, 0.09)";
+    ctx.beginPath();
+    ctx.moveTo(250, 0);
+    ctx.lineTo(400, 0);
+    ctx.lineTo(770, WORLD.height);
+    ctx.lineTo(625, WORLD.height);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  function drawGrassyPath() {
+    ctx.save();
+    ctx.lineCap = "round";
+    ctx.strokeStyle = "#75944e";
+    ctx.lineWidth = 68;
+    ctx.beginPath();
+    ctx.moveTo(LEVEL_ONE.start.x, LEVEL_ONE.start.y);
+    ctx.bezierCurveTo(300, 205, 435, 355, 610, 275);
+    ctx.bezierCurveTo(700, 232, 760, 270, LEVEL_ONE.exit.x, LEVEL_ONE.exit.y);
+    ctx.stroke();
+    ctx.strokeStyle = "#86a85d";
+    ctx.lineWidth = 53;
+    ctx.stroke();
+    ctx.strokeStyle = "rgba(202, 214, 132, 0.18)";
+    ctx.lineWidth = 3;
+    ctx.setLineDash([12, 18]);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawShallowPools() {
+    const time = performance.now() / 1000;
+    for (const pool of LEVEL_ONE.pools) {
+      ctx.save();
+      ctx.fillStyle = "rgba(73, 142, 143, 0.62)";
+      ctx.beginPath();
+      ctx.ellipse(pool.x, pool.y, pool.rx, pool.ry, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = "rgba(193, 225, 185, 0.24)";
+      ctx.lineWidth = 2;
+      for (let i = 0; i < 3; i++) {
+        const offset = Math.sin(time * 0.7 + i) * 2;
+        ctx.beginPath();
+        ctx.ellipse(pool.x + offset, pool.y + i * 6 - 6, pool.rx * (0.42 + i * 0.13), 3, 0, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
   }
 
   function drawWaterChannels() {
     const time = performance.now() / 1000;
     ctx.save();
-    ctx.globalAlpha = 0.42;
-    ctx.fillStyle = "#0b4b43";
+    ctx.globalAlpha = 0.54;
+    ctx.fillStyle = "#2e7c75";
     ctx.beginPath();
     ctx.moveTo(-40, 95);
     ctx.bezierCurveTo(180, 38, 300, 183, 500, 127);
@@ -503,6 +592,46 @@
       ctx.quadraticCurveTo(x + 7 + sway, y - 12, x + 9 + sway, y - 27);
       ctx.stroke();
     }
+  }
+
+  function drawLevelMarkers() {
+      const start = LEVEL_ONE.start;
+      const exit = LEVEL_ONE.exit;
+      const unlocked = supplies >= SUPPLY_GOAL;
+      const time = performance.now() / 1000;
+
+      ctx.save();
+      ctx.strokeStyle = "rgba(245, 239, 153, 0.86)";
+      ctx.lineWidth = 3;
+      ctx.setLineDash([7, 7]);
+      ctx.beginPath();
+      ctx.arc(start.x, start.y, 31 + Math.sin(time * 2) * 2, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = "#f7e78a";
+      ctx.fillRect(start.x - 2, start.y - 21, 4, 23);
+      ctx.beginPath();
+      ctx.moveTo(start.x + 2, start.y - 20);
+      ctx.lineTo(start.x + 17, start.y - 14);
+      ctx.lineTo(start.x + 2, start.y - 8);
+      ctx.fill();
+      ctx.fillStyle = "#f3f1c4";
+      ctx.font = "600 11px monospace";
+      ctx.textAlign = "center";
+      ctx.fillText("START", start.x, start.y + 43);
+
+      ctx.shadowBlur = unlocked ? 22 : 8;
+      ctx.shadowColor = unlocked ? "#b9ef45" : "#d5b85c";
+      ctx.fillStyle = unlocked ? "#b9ef45" : "#b89a4f";
+      ctx.fillRect(exit.x - 27, exit.y - 24, 8, 48);
+      ctx.fillRect(exit.x + 19, exit.y - 24, 8, 48);
+      ctx.fillRect(exit.x - 27, exit.y - 24, 54, 8);
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = unlocked ? "rgba(185, 239, 69, 0.15)" : "rgba(15, 24, 17, 0.5)";
+      ctx.fillRect(exit.x - 19, exit.y - 16, 38, 40);
+      ctx.fillStyle = "#eef5d6";
+      ctx.fillText(unlocked ? "EXIT" : `EXIT • ${supplies}/${SUPPLY_GOAL}`, exit.x, exit.y + 43);
+      ctx.restore();
   }
 
   function drawFog() {
