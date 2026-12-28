@@ -127,7 +127,7 @@
     ],
   };
   const LEVEL_THREE = {
-    name: "MOONLIT GROTTO",
+    name: "TOXIC SANCTUARY",
     start: { x: 100, y: 95 },
     exit: { x: 855, y: 445, radius: 34 },
     supplyGoal: 7,
@@ -277,7 +277,7 @@
     levelLabel.textContent = `LEVEL 0${levelNumber} // ${activeLevel.name}`;
     objectivePanel.classList.toggle("hidden", levelNumber < 2);
     objectiveTitle.textContent = levelNumber === 3
-      ? "GROTTO OBJECTIVES"
+      ? "TOXIC OBJECTIVES"
       : "MIDNIGHT OBJECTIVES";
     updateHud();
   }
@@ -372,6 +372,13 @@
       size: range(4, 10),
       phase: range(0, Math.PI * 2),
     }));
+    const ruins = levelNumber === 3
+      ? [
+          { x: 245, y: 220, radius: 30, angle: 0.16 },
+          { x: 520, y: 150, radius: 34, angle: -0.12 },
+          { x: 760, y: 385, radius: 28, angle: 0.22 },
+        ]
+      : [];
     const mushrooms = Array.from({ length: levelNumber >= 2 ? (levelNumber === 3 ? 30 : 22) : 0 }, () => ({
       x: range(45, WORLD.width - 45),
       y: range(80, WORLD.height - 45),
@@ -387,7 +394,7 @@
       drift: range(5, 16),
       tone: Math.floor(range(0, 3)),
     }));
-    return { grass, stones, mud, logs, deepWater, trees, lilies, motes, mushrooms };
+    return { grass, stones, mud, logs, deepWater, trees, lilies, motes, mushrooms, ruins };
   }
 
   function createMechanismState() {
@@ -990,7 +997,8 @@
     ctx.fillStyle = gradient;
     ctx.fillRect(0, 0, WORLD.width, WORLD.height);
 
-    if (levelNumber >= 2) drawMoonlight();
+    if (levelNumber === 3) drawMysticalLighting();
+    else if (levelNumber >= 2) drawMoonlight();
     else drawSunRays();
     drawGrassyPath();
     drawRoutePaths();
@@ -1006,6 +1014,7 @@
     drawGrass();
     drawStones();
     drawLilies();
+    drawRuins();
     if (levelNumber >= 2) drawMoonShadows();
     biome.trees.forEach(drawTree);
     drawReedBeds();
@@ -1078,6 +1087,50 @@
     ctx.closePath();
     ctx.fill();
     ctx.restore();
+  }
+
+  function drawMysticalLighting() {
+    const time = performance.now() / 1000;
+    ctx.save();
+    ctx.globalCompositeOperation = "screen";
+    const glow = ctx.createRadialGradient(475, 270, 20, 475, 270, 330);
+    glow.addColorStop(0, "rgba(124, 255, 93, 0.18)");
+    glow.addColorStop(0.42, "rgba(68, 208, 126, 0.08)");
+    glow.addColorStop(1, "rgba(22, 102, 73, 0)");
+    ctx.fillStyle = glow;
+    ctx.fillRect(130, 0, 690, 540);
+
+    for (let i = 0; i < 5; i++) {
+      const x = 190 + i * 150 + Math.sin(time * 0.45 + i) * 20;
+      const y = 110 + (i % 3) * 115;
+      const pulse = 0.75 + Math.sin(time * 1.5 + i) * 0.25;
+      ctx.shadowBlur = 22;
+      ctx.shadowColor = "#9eff59";
+      ctx.fillStyle = `rgba(161, 255, 92, ${0.08 * pulse})`;
+      ctx.beginPath();
+      ctx.arc(x, y, 18 + pulse * 8, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  function drawRuins() {
+    if (levelNumber !== 3) return;
+    for (const ruin of biome.ruins) {
+      ctx.save();
+      ctx.translate(ruin.x, ruin.y);
+      ctx.rotate(ruin.angle);
+      ctx.fillStyle = "#3e4d45";
+      ctx.fillRect(-ruin.radius * 0.72, -ruin.radius * 0.52, ruin.radius * 1.44, ruin.radius);
+      ctx.fillStyle = "#657463";
+      ctx.fillRect(-ruin.radius * 0.82, -ruin.radius * 0.62, ruin.radius * 1.64, 8);
+      ctx.fillStyle = "#26382f";
+      ctx.fillRect(-ruin.radius * 0.42, -ruin.radius * 0.3, 9, ruin.radius * 0.7);
+      ctx.fillRect(ruin.radius * 0.25, -ruin.radius * 0.3, 9, ruin.radius * 0.7);
+      ctx.fillStyle = "rgba(151, 255, 105, 0.18)";
+      ctx.fillRect(-ruin.radius * 0.35, -ruin.radius * 0.48, ruin.radius * 0.7, 3);
+      ctx.restore();
+    }
   }
 
   function drawMoonShadows() {
@@ -1210,11 +1263,19 @@
     const time = performance.now() / 1000;
     for (const pool of activeLevel.pools) {
       ctx.save();
-      ctx.fillStyle = levelNumber >= 2 ? "rgba(23, 67, 108, 0.78)" : "rgba(73, 142, 143, 0.62)";
+      ctx.fillStyle = levelNumber === 3
+        ? "rgba(50, 145, 63, 0.78)"
+        : levelNumber === 2
+          ? "rgba(23, 67, 108, 0.78)"
+          : "rgba(73, 142, 143, 0.62)";
       ctx.beginPath();
       ctx.ellipse(pool.x, pool.y, pool.rx, pool.ry, 0, 0, Math.PI * 2);
       ctx.fill();
-      ctx.strokeStyle = levelNumber >= 2 ? "rgba(120, 181, 224, 0.28)" : "rgba(193, 225, 185, 0.24)";
+      ctx.strokeStyle = levelNumber === 3
+        ? "rgba(170, 255, 101, 0.33)"
+        : levelNumber >= 2
+          ? "rgba(120, 181, 224, 0.28)"
+          : "rgba(193, 225, 185, 0.24)";
       ctx.lineWidth = 2;
       for (let i = 0; i < 3; i++) {
         const offset = Math.sin(time * 0.7 + i) * 2;
@@ -1231,17 +1292,31 @@
     const time = performance.now() / 1000;
     for (const water of biome.deepWater) {
       ctx.save();
-      ctx.fillStyle = levelNumber >= 2 ? "#0b3159" : "#154d58";
+      ctx.fillStyle = levelNumber === 3 ? "#247d32" : levelNumber >= 2 ? "#0b3159" : "#154d58";
       ctx.beginPath();
       ctx.ellipse(water.x, water.y, water.rx, water.ry, 0, 0, Math.PI * 2);
       ctx.fill();
-      ctx.strokeStyle = levelNumber >= 2 ? "rgba(96, 165, 220, 0.34)" : "rgba(116, 191, 183, 0.28)";
+      ctx.strokeStyle = levelNumber === 3
+        ? "rgba(170, 255, 91, 0.42)"
+        : levelNumber >= 2
+          ? "rgba(96, 165, 220, 0.34)"
+          : "rgba(116, 191, 183, 0.28)";
       ctx.lineWidth = 2;
       for (let i = 0; i < 4; i++) {
         const offset = Math.sin(time * 0.9 + i) * 3;
         ctx.beginPath();
         ctx.ellipse(water.x + offset, water.y + i * 8 - 12, water.rx * (0.26 + i * 0.12), 3, 0, 0, Math.PI * 2);
         ctx.stroke();
+      }
+      if (levelNumber === 3) {
+        ctx.fillStyle = "rgba(188, 255, 92, 0.28)";
+        for (let i = 0; i < 5; i++) {
+          const bx = water.x - water.rx * 0.6 + ((i * 47 + time * 18) % (water.rx * 1.2));
+          const by = water.y + Math.sin(time * 1.2 + i) * water.ry * 0.5;
+          ctx.beginPath();
+          ctx.arc(bx, by, 2 + (i % 2), 0, Math.PI * 2);
+          ctx.fill();
+        }
       }
 
       ctx.restore();
@@ -1252,9 +1327,11 @@
     const time = performance.now() / 1000;
     for (const current of currents) {
       ctx.save();
-      ctx.strokeStyle = levelNumber >= 2
-        ? "rgba(143, 208, 246, 0.42)"
-        : "rgba(198, 234, 181, 0.38)";
+      ctx.strokeStyle = levelNumber === 3
+        ? "rgba(178, 255, 89, 0.48)"
+        : levelNumber >= 2
+          ? "rgba(143, 208, 246, 0.42)"
+          : "rgba(198, 234, 181, 0.38)";
       ctx.lineWidth = 2;
       for (let i = -2; i <= 2; i++) {
         const offset = ((time * 26 + i * 18) % 52) - 26;
@@ -1298,7 +1375,7 @@
     const time = performance.now() / 1000;
     ctx.save();
     ctx.globalAlpha = levelNumber >= 2 ? 0.72 : 0.54;
-    ctx.fillStyle = levelNumber >= 2 ? "#0d2f57" : "#2e7c75";
+    ctx.fillStyle = levelNumber === 3 ? "#2e8838" : levelNumber >= 2 ? "#0d2f57" : "#2e7c75";
     ctx.beginPath();
     ctx.moveTo(-40, 95);
     ctx.bezierCurveTo(180, 38, 300, 183, 500, 127);
@@ -1309,7 +1386,11 @@
     ctx.closePath();
     ctx.fill();
 
-    ctx.strokeStyle = levelNumber >= 2 ? "rgba(91, 151, 211, 0.26)" : "rgba(118, 190, 157, 0.18)";
+    ctx.strokeStyle = levelNumber === 3
+      ? "rgba(183, 255, 93, 0.31)"
+      : levelNumber >= 2
+        ? "rgba(91, 151, 211, 0.26)"
+        : "rgba(118, 190, 157, 0.18)";
     ctx.lineWidth = 2;
     for (let i = 0; i < 9; i++) {
       const y = 105 + i * 9 + Math.sin(time * 0.8 + i) * 2;
@@ -1320,7 +1401,11 @@
       ctx.stroke();
     }
 
-    ctx.strokeStyle = levelNumber >= 2 ? "rgba(154, 205, 244, 0.3)" : "rgba(220, 247, 201, 0.22)";
+    ctx.strokeStyle = levelNumber === 3
+      ? "rgba(205, 255, 113, 0.38)"
+      : levelNumber >= 2
+        ? "rgba(154, 205, 244, 0.3)"
+        : "rgba(220, 247, 201, 0.22)";
     ctx.lineWidth = 1;
     for (let i = 0; i < 7; i++) {
       const x = ((time * 35 + i * 157) % (WORLD.width + 120)) - 60;
@@ -1493,6 +1578,33 @@
     ctx.save();
     ctx.translate(tree.x, tree.y);
     ctx.scale(tree.scale, tree.scale);
+    if (levelNumber === 3) {
+      ctx.strokeStyle = "#25251f";
+      ctx.lineWidth = 9;
+      ctx.beginPath();
+      ctx.moveTo(0, 38);
+      ctx.lineTo(0, -25);
+      ctx.lineTo(-18, -48);
+      ctx.moveTo(-2, -12);
+      ctx.lineTo(22, -38);
+      ctx.moveTo(0, -25);
+      ctx.lineTo(8, -58);
+      ctx.stroke();
+      ctx.strokeStyle = "#4a4a36";
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(-18, -48);
+      ctx.lineTo(-31, -57);
+      ctx.moveTo(22, -38);
+      ctx.lineTo(35, -45);
+      ctx.stroke();
+      ctx.fillStyle = "rgba(151, 255, 105, 0.13)";
+      ctx.beginPath();
+      ctx.arc(0, -18, 38, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+      return;
+    }
     ctx.fillStyle = levelNumber >= 2 ? "#08131d" : "#17251c";
     ctx.fillRect(-8, -8, 16, 49);
     ctx.fillStyle = levelNumber >= 2 ? "#10232b" : "#2f4a32";
@@ -1623,13 +1735,25 @@
     const time = performance.now() / 1000;
     ctx.save();
     ctx.globalCompositeOperation = levelNumber >= 2 ? "source-over" : "screen";
-    ctx.fillStyle = levelNumber >= 2 ? "rgba(91, 129, 170, 0.075)" : "rgba(157, 181, 155, 0.055)";
-    const fogCount = levelNumber >= 2 ? (levelNumber === 3 ? 11 : 8) : 5;
+    ctx.fillStyle = levelNumber === 3
+      ? "rgba(117, 207, 73, 0.095)"
+      : levelNumber >= 2
+        ? "rgba(91, 129, 170, 0.075)"
+        : "rgba(157, 181, 155, 0.055)";
+    const fogCount = levelNumber >= 2 ? (levelNumber === 3 ? 12 : 8) : 5;
     for (let i = 0; i < fogCount; i++) {
       const x = ((time * (8 + i * 2) + i * 260) % (WORLD.width + 240)) - 120;
-      const y = levelNumber >= 2 ? 55 + i * 65 : 95 + i * 84;
+      const y = levelNumber === 3 ? 35 + i * 48 : levelNumber >= 2 ? 55 + i * 65 : 95 + i * 84;
       ctx.beginPath();
-      ctx.ellipse(x, y, levelNumber >= 2 ? 170 : 130, levelNumber >= 2 ? 34 : 24, 0, 0, Math.PI * 2);
+      ctx.ellipse(
+        x,
+        y,
+        levelNumber === 3 ? 200 : levelNumber >= 2 ? 170 : 130,
+        levelNumber === 3 ? 42 : levelNumber >= 2 ? 34 : 24,
+        0,
+        0,
+        Math.PI * 2
+      );
       ctx.fill();
     }
     ctx.restore();
@@ -1936,6 +2060,9 @@
     }
     for (const tree of biome.trees) {
       resolveCircleCollision(tree.x, tree.y, 24 * tree.scale);
+    }
+    for (const ruin of biome.ruins) {
+      resolveCircleCollision(ruin.x, ruin.y, ruin.radius * 0.72);
     }
     for (const log of biome.logs) {
       const localX = (player.x - log.x) * Math.cos(-log.angle) - (player.y - log.y) * Math.sin(-log.angle);
