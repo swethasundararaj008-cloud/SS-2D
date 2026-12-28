@@ -19,6 +19,7 @@
   const healthBar = document.getElementById("healthBar");
   const staminaBar = document.getElementById("staminaBar");
   const staminaStatus = document.getElementById("staminaStatus");
+  const routeStatusElement = document.getElementById("routeStatus");
   const timerElement = document.getElementById("timer");
   const footerTimer = document.getElementById("footerTimer");
   const suppliesElement = document.getElementById("supplies");
@@ -33,6 +34,24 @@
     name: "FORGOTTEN SWAMP",
     start: { x: 120, y: 270 },
     exit: { x: 845, y: 270, radius: 34 },
+    safeRoute: [
+      { x: 120, y: 270 },
+      { x: 300, y: 330 },
+      { x: 520, y: 340 },
+      { x: 680, y: 330 },
+      { x: 845, y: 270 },
+    ],
+    dangerRoute: [
+      { x: 120, y: 270 },
+      { x: 260, y: 180 },
+      { x: 450, y: 120 },
+      { x: 600, y: 180 },
+      { x: 845, y: 270 },
+    ],
+    recoveryPoints: [
+      { x: 365, y: 335, radius: 38, label: "CAMP A" },
+      { x: 670, y: 330, radius: 38, label: "CAMP B" },
+    ],
     pools: [
       { x: 315, y: 155, rx: 78, ry: 25 },
       { x: 650, y: 365, rx: 92, ry: 31 },
@@ -48,6 +67,8 @@
   let health = 100;
   let stamina = 100;
   let exhausted = false;
+  let currentRoute = "wild";
+  let lastExitWarning = -1;
   let supplies = 0;
   let score = 0;
   let soundEnabled = true;
@@ -79,6 +100,8 @@
     health = 100;
     stamina = 100;
     exhausted = false;
+    currentRoute = "wild";
+    lastExitWarning = -1;
     supplies = 0;
     score = 0;
     particles = [];
@@ -249,7 +272,7 @@
     elapsed += dt;
     const remaining = Math.max(0, GAME_DURATION - elapsed);
     if (remaining <= 0) {
-      finishGame(supplies >= SUPPLY_GOAL);
+      finishGame(canEscape());
       return;
     }
 
@@ -264,6 +287,9 @@
     let dy = (down ? 1 : 0) - (up ? 1 : 0);
     const inputMagnitude = Math.hypot(dx, dy);
     player.moving = inputMagnitude > 0;
+    currentRoute = getRouteStatus();
+    const routeDrain = getRouteDrainMultiplier(currentRoute);
+    const recoveryPoint = getRecoveryPoint();
 
     if (player.moving) {
       dx /= inputMagnitude;
@@ -280,12 +306,13 @@
         ? (dx < 0 ? "left" : "right")
         : (dy < 0 ? "up" : "down");
       player.walkCycle += Math.hypot(player.vx, player.vy) * dt * 0.055;
-      stamina = clamp(stamina - (sprinting ? 32 : 3.5) * dt, 0, 100);
+      stamina = clamp(stamina - (sprinting ? 32 : 3.5) * routeDrain * dt, 0, 100);
     } else {
       const friction = 1350;
       player.vx = moveToward(player.vx, 0, friction * dt);
       player.vy = moveToward(player.vy, 0, friction * dt);
-      stamina = clamp(stamina + 24 * dt, 0, 100);
+      stamina = clamp(stamina + (recoveryPoint ? 46 : 24) * dt, 0, 100);
+      if (recoveryPoint) health = clamp(health + 6 * dt, 0, 100);
     }
 
     if (stamina <= 0) exhausted = true;
@@ -303,12 +330,15 @@
       }
     }
 
-    if (
-      supplies >= SUPPLY_GOAL &&
-      distance(player, LEVEL_ONE.exit) < LEVEL_ONE.exit.radius + player.radius
-    ) {
-      finishGame(true);
-      return;
+    if (distance(player, LEVEL_ONE.exit) < LEVEL_ONE.exit.radius + player.radius) {
+      if (canEscape()) {
+        finishGame(true);
+        return;
+      }
+      if (elapsed - lastExitWarning > 1.2) {
+        lastExitWarning = elapsed;
+        tone(150, 0.09, "square");
+      }
     }
 
     for (const enemy of enemies) {
@@ -418,6 +448,8 @@
         : stamina <= 28
           ? "LOW ENERGY"
           : "READY";
+    routeStatusElement.textContent = `ROUTE: ${currentRoute.toUpperCase()}`;
+    routeStatusElement.className = `route-status ${currentRoute}`;
     const remaining = Math.max(0, Math.ceil(GAME_DURATION - elapsed));
     const minutes = Math.floor(remaining / 60);
     const seconds = remaining % 60;
@@ -452,6 +484,8 @@
 
     drawSunRays();
     drawGrassyPath();
+    drawRoutePaths();
+    drawRecoveryPoints();
     drawShallowPools();
     drawDeepWater();
     drawWaterChannels();
@@ -507,6 +541,59 @@
     ctx.setLineDash([12, 18]);
     ctx.stroke();
     ctx.restore();
+  }
+
+  function drawRoutePaths() {
+    drawRoutePath(LEVEL_ONE.safeRoute, "#70d8c0", [13, 12], "SAFE ROUTE", 520, 370);
+    drawRoutePath(LEVEL_ONE.dangerRoute, "#f06a43", [5, 9], "DANGER ROUTE", 455, 92);
+  }
+
+  function drawRoutePath(points, color, dash, label, labelX, labelY) {
+    ctx.save();
+    ctx.strokeStyle = color;
+    ctx.globalAlpha = 0.42;
+    ctx.lineWidth = 3;
+    ctx.setLineDash(dash);
+    ctx.beginPath();
+    ctx.moveTo(points[0].x, points[0].y);
+    for (let i = 1; i < points.length; i++) ctx.lineTo(points[i].x, points[i].y);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = color;
+    ctx.font = "600 10px monospace";
+    ctx.textAlign = "center";
+    ctx.fillText(label, labelX, labelY);
+    ctx.restore();
+  }
+
+  function drawRecoveryPoints() {
+    const time = performance.now() / 1000;
+    for (const point of LEVEL_ONE.recoveryPoints) {
+      ctx.save();
+      ctx.translate(point.x, point.y);
+      ctx.strokeStyle = "rgba(112, 216, 192, 0.72)";
+      ctx.lineWidth = 2;
+      ctx.setLineDash([6, 6]);
+      ctx.beginPath();
+      ctx.arc(0, 0, point.radius + Math.sin(time * 2) * 2, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = "#e7c56b";
+      ctx.fillRect(-3, -15, 6, 18);
+      ctx.fillStyle = "#f06a43";
+      ctx.beginPath();
+      ctx.moveTo(-9, 4);
+      ctx.lineTo(0, -9);
+      ctx.lineTo(9, 4);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = "#eef5d6";
+      ctx.font = "600 10px monospace";
+      ctx.textAlign = "center";
+      ctx.fillText(point.label, 0, point.radius + 16);
+      ctx.restore();
+    }
   }
 
   function drawShallowPools() {
@@ -698,7 +785,7 @@
   function drawLevelMarkers() {
       const start = LEVEL_ONE.start;
       const exit = LEVEL_ONE.exit;
-      const unlocked = supplies >= SUPPLY_GOAL;
+      const exitReady = canEscape();
       const time = performance.now() / 1000;
 
       ctx.save();
@@ -721,17 +808,17 @@
       ctx.textAlign = "center";
       ctx.fillText("START", start.x, start.y + 43);
 
-      ctx.shadowBlur = unlocked ? 22 : 8;
-      ctx.shadowColor = unlocked ? "#b9ef45" : "#d5b85c";
-      ctx.fillStyle = unlocked ? "#b9ef45" : "#b89a4f";
+      ctx.shadowBlur = exitReady ? 22 : 8;
+      ctx.shadowColor = exitReady ? "#b9ef45" : "#d5b85c";
+      ctx.fillStyle = exitReady ? "#b9ef45" : "#b89a4f";
       ctx.fillRect(exit.x - 27, exit.y - 24, 8, 48);
       ctx.fillRect(exit.x + 19, exit.y - 24, 8, 48);
       ctx.fillRect(exit.x - 27, exit.y - 24, 54, 8);
       ctx.shadowBlur = 0;
-      ctx.fillStyle = unlocked ? "rgba(185, 239, 69, 0.15)" : "rgba(15, 24, 17, 0.5)";
+      ctx.fillStyle = exitReady ? "rgba(185, 239, 69, 0.15)" : "rgba(15, 24, 17, 0.5)";
       ctx.fillRect(exit.x - 19, exit.y - 16, 38, 40);
       ctx.fillStyle = "#eef5d6";
-      ctx.fillText(unlocked ? "EXIT" : `EXIT • ${supplies}/${SUPPLY_GOAL}`, exit.x, exit.y + 43);
+      ctx.fillText(exitReady ? "EXIT" : "EXIT • NEEDS: 5 / 35 / 20", exit.x, exit.y + 43);
       ctx.restore();
   }
 
@@ -931,6 +1018,55 @@
       player.y = WORLD_BOUNDS.bottom;
       player.vy = Math.min(0, player.vy);
     }
+  }
+
+  function canEscape() {
+    return supplies >= SUPPLY_GOAL && health >= 35 && stamina >= 20;
+  }
+
+  function getRecoveryPoint() {
+    return LEVEL_ONE.recoveryPoints.find(
+      (point) => distance(player, point) < point.radius
+    );
+  }
+
+  function getRouteStatus() {
+    const safeDistance = distanceToPolyline(player, LEVEL_ONE.safeRoute);
+    const dangerDistance = distanceToPolyline(player, LEVEL_ONE.dangerRoute);
+    if (safeDistance < 52 && dangerDistance < 52) return "wild";
+    if (safeDistance < 52) return "safe";
+    if (dangerDistance < 52) return "danger";
+    return "wild";
+  }
+
+  function getRouteDrainMultiplier(route) {
+    if (route === "safe") return 0.72;
+    if (route === "danger") return 1.7;
+    return 1.08;
+  }
+
+  function distanceToPolyline(point, polyline) {
+    let closest = Infinity;
+    for (let i = 1; i < polyline.length; i++) {
+      closest = Math.min(closest, pointToSegmentDistance(point, polyline[i - 1], polyline[i]));
+    }
+    return closest;
+  }
+
+  function pointToSegmentDistance(point, start, end) {
+    const dx = end.x - start.x;
+    const dy = end.y - start.y;
+    const lengthSquared = dx * dx + dy * dy;
+    if (lengthSquared === 0) return distance(point, start);
+    const projection = clamp(
+      ((point.x - start.x) * dx + (point.y - start.y) * dy) / lengthSquared,
+      0,
+      1
+    );
+    return Math.hypot(
+      point.x - (start.x + projection * dx),
+      point.y - (start.y + projection * dy)
+    );
   }
 
   function getTerrainMultiplier() {

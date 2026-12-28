@@ -60,6 +60,8 @@
               <div><b>04</b><span><strong>AVOID</strong>Alligators and snakes drain health on contact.</span></div>
               <div><b>05</b><span><strong>EXHAUSTION</strong>At zero stamina, sprinting locks until you recover to 28%.</span></div>
               <div><b>06</b><span><strong>TERRAIN</strong>Mud slows movement. Logs, rocks, trees, and deep water block the path.</span></div>
+              <div><b>07</b><span><strong>ROUTES</strong>Safe routes conserve stamina. Dangerous routes drain it much faster.</span></div>
+              <div><b>08</b><span><strong>DESTINATION</strong>Reach the exit with 5 supplies, 35 health, and 20 stamina.</span></div>
             </div>
             <button id="backButton" class="primary-button" type="button">BACK TO MENU</button>
           </div>
@@ -92,6 +94,7 @@
             <span>STAMINA</span>
             <div class="bar stamina"><i id="staminaBar"></i></div>
             <small id="staminaStatus">READY</small>
+            <small id="routeStatus" class="route-status">ROUTE: WILD</small>
           </div>
           <div class="hud-item compact">
             <span>SURVIVE</span>

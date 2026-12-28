@@ -173,6 +173,18 @@ canvas {
   color: #70d8c0;
 }
 
+.hud-item small.route-status {
+  color: var(--muted);
+}
+
+.hud-item small.route-status.safe {
+  color: #70d8c0;
+}
+
+.hud-item small.route-status.danger {
+  color: var(--danger);
+}
+
 .overlay {
   position: absolute;
   inset: 0;
