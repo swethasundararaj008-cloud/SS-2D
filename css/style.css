@@ -152,6 +152,27 @@ canvas {
   background: var(--acid);
 }
 
+.bar.stamina i.low {
+  background: var(--danger);
+}
+
+.hud-item small {
+  display: block;
+  margin-top: 5px;
+  color: var(--acid);
+  font-size: 0.48rem;
+  letter-spacing: 0.12em;
+}
+
+.hud-item small.exhausted {
+  color: var(--danger);
+  animation: warningPulse 900ms ease-in-out infinite alternate;
+}
+
+.hud-item small.resting {
+  color: #70d8c0;
+}
+
 .overlay {
   position: absolute;
   inset: 0;
@@ -547,6 +568,11 @@ footer b {
 @keyframes gridDrift {
   from { transform: translateY(0); }
   to { transform: translateY(50px); }
+}
+
+@keyframes warningPulse {
+  from { opacity: 0.55; }
+  to { opacity: 1; }
 }
 
 @media (pointer: coarse), (max-width: 760px) {

@@ -18,6 +18,7 @@
   const soundLabel = document.getElementById("soundLabel");
   const healthBar = document.getElementById("healthBar");
   const staminaBar = document.getElementById("staminaBar");
+  const staminaStatus = document.getElementById("staminaStatus");
   const timerElement = document.getElementById("timer");
   const footerTimer = document.getElementById("footerTimer");
   const suppliesElement = document.getElementById("supplies");
@@ -35,6 +36,7 @@
   let elapsed = 0;
   let health = 100;
   let stamina = 100;
+  let exhausted = false;
   let supplies = 0;
   let soundEnabled = true;
   let audioContext;
@@ -62,6 +64,7 @@
     elapsed = 0;
     health = 100;
     stamina = 100;
+    exhausted = false;
     supplies = 0;
     particles = [];
     ripples = [];
@@ -215,7 +218,8 @@
     const right = keys.has("ArrowRight") || keys.has("KeyD");
     const up = keys.has("ArrowUp") || keys.has("KeyW");
     const down = keys.has("ArrowDown") || keys.has("KeyS");
-    const sprinting = (keys.has("ShiftLeft") || keys.has("ShiftRight")) && stamina > 2;
+    const sprintKey = keys.has("ShiftLeft") || keys.has("ShiftRight");
+    const sprinting = sprintKey && stamina > 0 && !exhausted;
     let dx = (right ? 1 : 0) - (left ? 1 : 0);
     let dy = (down ? 1 : 0) - (up ? 1 : 0);
     const inputMagnitude = Math.hypot(dx, dy);
@@ -224,7 +228,8 @@
     if (player.moving) {
       dx /= inputMagnitude;
       dy /= inputMagnitude;
-      const speed = player.speed * (sprinting ? 1.75 : 1);
+      const energyMultiplier = exhausted ? 0.78 : sprinting ? 1.75 : 1;
+      const speed = player.speed * energyMultiplier;
       const targetVx = dx * speed;
       const targetVy = dy * speed;
       const acceleration = 1050;
@@ -234,13 +239,16 @@
         ? (dx < 0 ? "left" : "right")
         : (dy < 0 ? "up" : "down");
       player.walkCycle += Math.hypot(player.vx, player.vy) * dt * 0.055;
-      stamina = clamp(stamina - (sprinting ? 34 : -17) * dt, 0, 100);
+      stamina = clamp(stamina - (sprinting ? 32 : 3.5) * dt, 0, 100);
     } else {
       const friction = 1350;
       player.vx = moveToward(player.vx, 0, friction * dt);
       player.vy = moveToward(player.vy, 0, friction * dt);
-      stamina = clamp(stamina + 17 * dt, 0, 100);
+      stamina = clamp(stamina + 24 * dt, 0, 100);
     }
+
+    if (stamina <= 0) exhausted = true;
+    if (exhausted && stamina >= 28) exhausted = false;
 
     player.x += player.vx * dt;
     player.y += player.vy * dt;
@@ -323,6 +331,15 @@
   function updateHud() {
     healthBar.style.width = `${health}%`;
     staminaBar.style.width = `${stamina}%`;
+    staminaBar.classList.toggle("low", stamina <= 28);
+    staminaStatus.className = exhausted ? "exhausted" : !player.moving ? "resting" : "";
+    staminaStatus.textContent = exhausted
+      ? "EXHAUSTED — RECOVER"
+      : !player.moving
+        ? "RESTING"
+        : stamina <= 28
+          ? "LOW ENERGY"
+          : "READY";
     const remaining = Math.max(0, Math.ceil(GAME_DURATION - elapsed));
     const minutes = Math.floor(remaining / 60);
     const seconds = remaining % 60;
