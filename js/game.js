@@ -13,6 +13,7 @@
   const exitButton = document.getElementById("exitButton");
   const backFromExitButton = document.getElementById("backFromExitButton");
   const restartButton = document.getElementById("restartButton");
+  const interactButton = document.getElementById("interactButton");
   const soundButton = document.getElementById("soundButton");
   const soundIcon = document.getElementById("soundIcon");
   const soundLabel = document.getElementById("soundLabel");
@@ -64,6 +65,16 @@
       { x: 650, y: 365, rx: 92, ry: 31 },
       { x: 520, y: 295, rx: 58, ry: 19 },
     ],
+    switches: [
+      { id: "level1_bridge", x: 485, y: 430, radius: 24, label: "ACTIVATE BRIDGE" },
+      { id: "level1_gate", x: 720, y: 330, radius: 24, label: "OPEN GATE" },
+    ],
+    bridges: [
+      { id: "level1_bridge", switchId: "level1_bridge", x: 360, y: 405, length: 176, width: 34, angle: 0, waterIndex: 0 },
+    ],
+    gates: [
+      { id: "level1_gate", switchId: "level1_gate", x: 620, y: 270, width: 18, height: 86, angle: 0 },
+    ],
   };
   const LEVEL_TWO = {
     name: "MIDNIGHT MARSH",
@@ -94,6 +105,16 @@
       { x: 610, y: 365, rx: 88, ry: 28 },
       { x: 505, y: 245, rx: 52, ry: 17 },
     ],
+    switches: [
+      { id: "level2_bridge", x: 195, y: 455, radius: 24, label: "ACTIVATE BRIDGE" },
+      { id: "level2_gate", x: 690, y: 245, radius: 24, label: "OPEN GATE" },
+    ],
+    bridges: [
+      { id: "level2_bridge", switchId: "level2_bridge", x: 315, y: 455, length: 164, width: 34, angle: 0, waterIndex: 0 },
+    ],
+    gates: [
+      { id: "level2_gate", switchId: "level2_gate", x: 540, y: 315, width: 18, height: 90, angle: 0 },
+    ],
   };
   const GAME_DURATION = 90;
   const SUPPLY_GOAL = 5;
@@ -123,6 +144,7 @@
   let rewardPopups = [];
   let ripples = [];
   let biome = {};
+  let mechanismState = { switches: {}, bridges: {}, gates: {} };
 
   const random = (min, max) => Math.random() * (max - min) + min;
   const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
@@ -155,6 +177,7 @@
     ripples = [];
     pickupEffects = [];
     rewardPopups = [];
+    mechanismState = createMechanismState();
     player = {
       x: activeLevel.start.x,
       y: activeLevel.start.y,
@@ -265,6 +288,14 @@
       tone: Math.floor(range(0, 3)),
     }));
     return { grass, stones, mud, logs, deepWater, trees, lilies, motes, mushrooms };
+  }
+
+  function createMechanismState() {
+    const state = { switches: {}, bridges: {}, gates: {} };
+    activeLevel.switches.forEach((switchData) => { state.switches[switchData.id] = false; });
+    activeLevel.bridges.forEach((bridge) => { state.bridges[bridge.id] = 0; });
+    activeLevel.gates.forEach((gate) => { state.gates[gate.id] = 0; });
+    return state;
   }
 
   function createEnemy(x, y, type) {
@@ -409,6 +440,8 @@
       finishGame(canEscape());
       return;
     }
+
+    updateMechanisms(dt);
 
     player.invulnerable = Math.max(0, player.invulnerable - dt);
     const left = keys.has("ArrowLeft") || keys.has("KeyA");
@@ -560,6 +593,48 @@
     particles = particles.filter((particle) => particle.life > 0);
   }
 
+  function updateMechanisms(dt) {
+    for (const bridge of activeLevel.bridges) {
+      const target = mechanismState.switches[bridge.switchId] ? 1 : 0;
+      mechanismState.bridges[bridge.id] = moveToward(
+        mechanismState.bridges[bridge.id],
+        target,
+        dt * 1.35
+      );
+    }
+    for (const gate of activeLevel.gates) {
+      const target = mechanismState.switches[gate.switchId] ? 1 : 0;
+      mechanismState.gates[gate.id] = moveToward(
+        mechanismState.gates[gate.id],
+        target,
+        dt * 1.65
+      );
+    }
+  }
+
+  function getNearbySwitch() {
+    return activeLevel.switches.find(
+      (switchData) => distance(player, switchData) < switchData.radius + player.radius + 12
+    );
+  }
+
+  function activateNearbySwitch() {
+    const switchData = getNearbySwitch();
+    if (!switchData || mechanismState.switches[switchData.id]) return;
+    mechanismState.switches[switchData.id] = true;
+    score += 75;
+    burst(switchData.x, switchData.y, "#74ddc1", 16);
+    rewardPopups.push({
+      x: switchData.x,
+      y: switchData.y - 25,
+      text: switchData.label,
+      life: 1.2,
+      color: "#74ddc1",
+    });
+    tone(540, 0.12, "square");
+    window.setTimeout(() => tone(720, 0.16, "sine"), 120);
+  }
+
   function updatePickupEffects(dt) {
     pickupEffects.forEach((effect) => { effect.life -= dt; });
     pickupEffects = pickupEffects.filter((effect) => effect.life > 0);
@@ -630,6 +705,7 @@
     drawShallowPools();
     drawDeepWater();
     drawWaterChannels();
+    drawBridges();
     drawMud();
     drawLogs();
     drawGrass();
@@ -640,6 +716,8 @@
     drawReedBeds();
     if (levelNumber === 1) drawLevelOneAtmosphere();
     else drawMushrooms();
+    drawGates();
+    drawSwitches();
     drawLevelMarkers();
   }
 
@@ -908,6 +986,77 @@
       ctx.stroke();
     }
     ctx.restore();
+  }
+
+  function drawBridges() {
+    for (const bridge of activeLevel.bridges) {
+      const progress = mechanismState.bridges[bridge.id];
+      ctx.save();
+      ctx.translate(bridge.x, bridge.y);
+      ctx.rotate(bridge.angle);
+      ctx.scale(progress, 1);
+      ctx.fillStyle = levelNumber === 2 ? "#5b4b3d" : "#6b5032";
+      ctx.fillRect(-bridge.length / 2, -bridge.width / 2, bridge.length, bridge.width);
+      ctx.fillStyle = levelNumber === 2 ? "#8a7458" : "#9b7650";
+      for (let x = -bridge.length / 2 + 8; x < bridge.length / 2; x += 24) {
+        ctx.fillRect(x, -bridge.width / 2 + 4, 3, bridge.width - 8);
+      }
+      ctx.fillStyle = "#d0bd91";
+      ctx.fillRect(-bridge.length / 2, -bridge.width / 2, bridge.length, 3);
+      ctx.fillRect(-bridge.length / 2, bridge.width / 2 - 3, bridge.length, 3);
+      ctx.restore();
+    }
+  }
+
+  function drawGates() {
+    for (const gate of activeLevel.gates) {
+      const progress = mechanismState.gates[gate.id];
+      ctx.save();
+      ctx.translate(gate.x, gate.y);
+      ctx.rotate(gate.angle);
+      ctx.translate(0, -progress * gate.height);
+      ctx.fillStyle = levelNumber === 2 ? "#2e4d62" : "#4d5c43";
+      ctx.fillRect(-gate.width / 2, -gate.height / 2, gate.width, gate.height);
+      ctx.fillStyle = levelNumber === 2 ? "#72abc3" : "#91ac67";
+      for (let y = -gate.height / 2 + 8; y < gate.height / 2; y += 16) {
+        ctx.fillRect(-gate.width / 2 + 3, y, gate.width - 6, 3);
+      }
+      ctx.restore();
+    }
+  }
+
+  function drawSwitches() {
+    const nearby = getNearbySwitch();
+    for (const switchData of activeLevel.switches) {
+      const active = mechanismState.switches[switchData.id];
+      const pulse = 1 + Math.sin(performance.now() / 220 + switchData.x) * 0.06;
+      ctx.save();
+      ctx.translate(switchData.x, switchData.y);
+      ctx.scale(pulse, pulse);
+      ctx.fillStyle = active ? "#74ddc1" : "#5d725f";
+      ctx.fillRect(-13, -5, 26, 10);
+      ctx.fillStyle = active ? "#e7fff5" : "#d0a55d";
+      ctx.shadowBlur = active ? 22 : 8;
+      ctx.shadowColor = active ? "#74ddc1" : "#d0a55d";
+      ctx.beginPath();
+      ctx.arc(active ? 7 : -7, -2, 6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = "#1a2921";
+      ctx.fillRect(-10, 5, 20, 4);
+      ctx.restore();
+
+      if (nearby === switchData && !active) {
+        ctx.save();
+        ctx.fillStyle = "rgba(4, 13, 9, 0.82)";
+        ctx.fillRect(switchData.x - 58, switchData.y - 43, 116, 24);
+        ctx.fillStyle = "#b9ef45";
+        ctx.font = "600 10px monospace";
+        ctx.textAlign = "center";
+        ctx.fillText(`E - ${switchData.label}`, switchData.x, switchData.y - 27);
+        ctx.restore();
+      }
+    }
   }
 
   function drawMud() {
@@ -1360,8 +1509,12 @@
   }
 
   function resolveTerrainCollisions() {
-    for (const water of biome.deepWater) {
-      if (ellipseContains(water, player.x, player.y, player.radius)) {
+    for (let index = 0; index < biome.deepWater.length; index++) {
+      const water = biome.deepWater[index];
+      if (
+        ellipseContains(water, player.x, player.y, player.radius) &&
+        !isPlayerOnActiveBridge(index)
+      ) {
         const dx = player.x - water.x;
         const dy = player.y - water.y;
         const safeRadiusX = water.rx + player.radius;
@@ -1397,6 +1550,50 @@
         player.vx *= 0.25;
         player.vy *= 0.25;
       }
+    }
+    for (const gate of activeLevel.gates) {
+      if (mechanismState.gates[gate.id] < 0.92) resolveGateCollision(gate);
+    }
+  }
+
+  function isPlayerOnActiveBridge(waterIndex) {
+    return activeLevel.bridges.some((bridge) =>
+      bridge.waterIndex === waterIndex &&
+      mechanismState.bridges[bridge.id] > 0.85 &&
+      pointInRotatedRect(player, bridge)
+    );
+  }
+
+  function pointInRotatedRect(point, rect) {
+    const dx = point.x - rect.x;
+    const dy = point.y - rect.y;
+    const localX = dx * Math.cos(-rect.angle) - dy * Math.sin(-rect.angle);
+    const localY = dx * Math.sin(-rect.angle) + dy * Math.cos(-rect.angle);
+    return (
+      Math.abs(localX) < rect.length / 2 + player.radius &&
+      Math.abs(localY) < rect.width / 2 + player.radius
+    );
+  }
+
+  function resolveGateCollision(gate) {
+    const dx = player.x - gate.x;
+    const dy = player.y - gate.y;
+    const localX = dx * Math.cos(-gate.angle) - dy * Math.sin(-gate.angle);
+    const localY = dx * Math.sin(-gate.angle) + dy * Math.cos(-gate.angle);
+    const closestX = clamp(localX, -gate.width / 2, gate.width / 2);
+    const closestY = clamp(localY, -gate.height / 2, gate.height / 2);
+    const deltaX = localX - closestX;
+    const deltaY = localY - closestY;
+    const currentDistance = Math.hypot(deltaX, deltaY);
+    if (currentDistance < player.radius) {
+      const localAngle = currentDistance > 0
+        ? Math.atan2(deltaY, deltaX)
+        : gate.angle;
+      const push = player.radius - currentDistance;
+      player.x += Math.cos(localAngle + gate.angle) * push;
+      player.y += Math.sin(localAngle + gate.angle) * push;
+      player.vx *= 0.2;
+      player.vy *= 0.2;
     }
   }
 
@@ -1464,6 +1661,9 @@
     if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space"].includes(event.code)) {
       event.preventDefault();
     }
+    if (event.code === "KeyE" && !event.repeat && state === "playing") {
+      activateNearbySwitch();
+    }
     setKey(event.code, true);
   });
   window.addEventListener("keyup", (event) => setKey(event.code, false));
@@ -1510,6 +1710,10 @@
   restartButton.addEventListener("click", () => {
     if (pendingLevelTwo) beginLevelTwo();
     else startGame();
+  });
+  interactButton.addEventListener("pointerdown", (event) => {
+    event.preventDefault();
+    if (state === "playing") activateNearbySwitch();
   });
   soundButton.addEventListener("click", () => {
     soundEnabled = !soundEnabled;

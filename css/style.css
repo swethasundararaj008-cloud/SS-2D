@@ -564,6 +564,25 @@ canvas {
   touch-action: none;
 }
 
+.interact-button {
+  width: 54px;
+  height: 54px;
+  margin: 0 10px 7px auto;
+  border: 1px solid rgba(185, 239, 69, 0.42);
+  border-radius: 50%;
+  background: rgba(5, 15, 10, 0.82);
+  color: var(--acid);
+  font-size: 0.78rem;
+  font-weight: 600;
+  pointer-events: auto;
+  touch-action: none;
+}
+
+.interact-button small {
+  font-size: 0.42rem;
+  letter-spacing: 0.08em;
+}
+
 .dpad button[data-key="ArrowUp"] {
   grid-column: 2;
 }
