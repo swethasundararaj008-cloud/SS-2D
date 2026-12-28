@@ -185,6 +185,58 @@ canvas {
   color: var(--danger);
 }
 
+.objective-panel {
+  position: absolute;
+  z-index: 3;
+  top: 82px;
+  right: 18px;
+  width: 180px;
+  padding: 11px;
+  border: 1px solid rgba(135, 232, 255, 0.22);
+  background: rgba(5, 15, 27, 0.88);
+  box-shadow: 0 12px 34px rgba(0, 0, 0, 0.35);
+  backdrop-filter: blur(6px);
+  pointer-events: none;
+}
+
+.objective-panel.hidden {
+  display: none;
+}
+
+.objective-panel p {
+  margin: 0 0 8px;
+  color: #87e8ff;
+  font-size: 0.55rem;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+}
+
+.objective-panel div {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 0;
+  border-top: 1px solid rgba(135, 232, 255, 0.09);
+  font-size: 0.48rem;
+}
+
+.objective-panel span {
+  color: var(--muted);
+  letter-spacing: 0.08em;
+}
+
+.objective-panel b {
+  color: #d8effb;
+}
+
+.objective-panel b.failed {
+  color: var(--danger);
+}
+
+.objective-panel b.complete {
+  color: #87e8ff;
+}
+
 .overlay {
   position: absolute;
   inset: 0;

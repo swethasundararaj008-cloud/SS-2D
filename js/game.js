@@ -35,6 +35,12 @@
   const summaryScore = document.getElementById("summaryScore");
   const progressionText = document.getElementById("progressionText");
   const levelLabel = document.getElementById("levelLabel");
+  const objectivePanel = document.getElementById("objectivePanel");
+  const objectiveSupplies = document.getElementById("objectiveSupplies");
+  const objectiveSwitches = document.getElementById("objectiveSwitches");
+  const objectiveHazards = document.getElementById("objectiveHazards");
+  const objectiveStamina = document.getElementById("objectiveStamina");
+  const objectiveExit = document.getElementById("objectiveExit");
 
   const WORLD = { width: 960, height: 540 };
   const WORLD_BOUNDS = { left: 26, right: 934, top: 26, bottom: 518 };
@@ -136,6 +142,8 @@
   let exhausted = false;
   let currentRoute = "wild";
   let lastExitWarning = -1;
+  let hazardHits = 0;
+  let hazardCooldown = 0;
   let supplies = 0;
   let score = 0;
   let soundEnabled = true;
@@ -165,6 +173,13 @@
     ctx.imageSmoothingEnabled = false;
   }
 
+  function markHazardHit() {
+    if (levelNumber !== 2 || hazardCooldown > 0) return;
+    hazardHits++;
+    hazardCooldown = 1.25;
+    tone(115, 0.11, "sawtooth");
+  }
+
   function resetGame(level = 1, preserveScore = false) {
     clearProgression();
     pendingLevelTwo = false;
@@ -178,6 +193,8 @@
     exhausted = false;
     currentRoute = "wild";
     lastExitWarning = -1;
+    hazardHits = 0;
+    hazardCooldown = 0;
     supplies = 0;
     if (!preserveScore) score = 0;
     particles = [];
@@ -209,6 +226,7 @@
     biome = createBiome();
     pickups = Array.from({ length: activeLevel.pickupCount || 12 }, (_, index) => createPickup(index));
     levelLabel.textContent = `LEVEL 0${levelNumber} // ${activeLevel.name}`;
+    objectivePanel.classList.toggle("hidden", levelNumber !== 2);
     updateHud();
   }
 
@@ -480,6 +498,7 @@
 
     updateMechanisms(dt);
     updateMovingHazards();
+    hazardCooldown = Math.max(0, hazardCooldown - dt);
 
     player.invulnerable = Math.max(0, player.invulnerable - dt);
     const left = keys.has("ArrowLeft") || keys.has("KeyA");
@@ -549,6 +568,7 @@
 
     for (const enemy of enemies) {
       if (distance(player, enemy) < player.radius + enemy.radius && player.invulnerable <= 0) {
+        markHazardHit();
         health = clamp(health - (enemy.type === "gator" ? 28 : 15), 0, 100);
         player.invulnerable = 1.1;
         const pushAngle = Math.atan2(player.y - enemy.y, player.x - enemy.x);
@@ -603,6 +623,7 @@
     let inCurrent = false;
     for (const current of currents) {
       if (ellipseContains(current, player.x, player.y, player.radius)) {
+        markHazardHit();
         player.vx += current.forceX * dt;
         player.vy += current.forceY * dt;
         stamina = clamp(stamina - 9 * dt, 0, staminaLimit);
@@ -748,6 +769,33 @@
     footerTimer.textContent = formatted;
     suppliesElement.textContent = `${supplies} / ${supplyGoal}`;
     scoreElement.textContent = String(score).padStart(6, "0");
+    updateObjectivePanel();
+  }
+
+  function updateObjectivePanel() {
+    if (levelNumber !== 2) return;
+    const activeSwitches = activeLevel.switches.filter(
+      (switchData) => mechanismState.switches[switchData.id]
+    ).length;
+    const atExit = distance(player, activeLevel.exit) <
+      activeLevel.exit.radius + player.radius;
+    const exitStamina = activeLevel.exitStamina || 20;
+
+    objectiveSupplies.textContent = `${supplies} / ${supplyGoal}`;
+    objectiveSupplies.className = supplies >= supplyGoal ? "complete" : "";
+    objectiveSwitches.textContent = `${activeSwitches} / ${activeLevel.switches.length}`;
+    objectiveSwitches.className =
+      activeSwitches === activeLevel.switches.length ? "complete" : "";
+    objectiveHazards.textContent = hazardHits === 0 ? "CLEAR" : `FAILED ×${hazardHits}`;
+    objectiveHazards.className = hazardHits === 0 ? "complete" : "failed";
+    objectiveStamina.textContent = stamina > 0
+      ? `${Math.ceil(stamina)} / ${exitStamina}`
+      : "DEPLETED";
+    objectiveStamina.className = stamina >= exitStamina ? "complete" : "failed";
+    objectiveExit.textContent = atExit
+      ? hasEscapeRequirements() ? "COMPLETE" : "BLOCKED"
+      : "PENDING";
+    objectiveExit.className = atExit && hasEscapeRequirements() ? "complete" : "";
   }
 
   function draw() {
@@ -1621,7 +1669,8 @@
     return supplies >= supplyGoal &&
       health >= exitHealth &&
       stamina >= exitStamina &&
-      switchesReady;
+      switchesReady &&
+      hazardHits === 0;
   }
 
   function getRecoveryPoint() {
@@ -1720,6 +1769,7 @@
       }
     }
     for (const obstacle of floatingObstacles) {
+      if (distance(player, obstacle) < player.radius + obstacle.radius) markHazardHit();
       resolveCircleCollision(obstacle.x, obstacle.y, obstacle.radius);
     }
     for (const gate of activeLevel.gates) {
