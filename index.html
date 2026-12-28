@@ -11,7 +11,7 @@
     <main class="game-shell">
       <header class="topbar">
         <div>
-          <p class="eyebrow">LEVEL 01 // FORGOTTEN SWAMP</p>
+          <p id="levelLabel" class="eyebrow">LEVEL 01 // FORGOTTEN SWAMP</p>
           <h1>SWAMP <span>SURVIVAL</span></h1>
         </div>
       </header>
@@ -81,6 +81,13 @@
             <p id="resultEyebrow" class="eyebrow">THE SWAMP WON</p>
             <h2 id="resultTitle">You didn't make it</h2>
             <p id="resultMessage">The swamp keeps its secrets.</p>
+            <div id="resultSummary" class="result-summary hidden">
+              <div><span>SUPPLIES</span><b id="summarySupplies">0 / 5</b></div>
+              <div><span>HEALTH</span><b id="summaryHealth">100%</b></div>
+              <div><span>STAMINA</span><b id="summaryStamina">100%</b></div>
+              <div><span>SCORE</span><b id="summaryScore">000000</b></div>
+            </div>
+            <p id="progressionText" class="progression-text"></p>
             <button id="restartButton" class="primary-button" type="button">TRY AGAIN</button>
           </div>
         </div>

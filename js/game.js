@@ -27,6 +27,13 @@
   const resultEyebrow = document.getElementById("resultEyebrow");
   const resultTitle = document.getElementById("resultTitle");
   const resultMessage = document.getElementById("resultMessage");
+  const resultSummary = document.getElementById("resultSummary");
+  const summarySupplies = document.getElementById("summarySupplies");
+  const summaryHealth = document.getElementById("summaryHealth");
+  const summaryStamina = document.getElementById("summaryStamina");
+  const summaryScore = document.getElementById("summaryScore");
+  const progressionText = document.getElementById("progressionText");
+  const levelLabel = document.getElementById("levelLabel");
 
   const WORLD = { width: 960, height: 540 };
   const WORLD_BOUNDS = { left: 26, right: 934, top: 26, bottom: 518 };
@@ -58,10 +65,45 @@
       { x: 520, y: 295, rx: 58, ry: 19 },
     ],
   };
+  const LEVEL_TWO = {
+    name: "MURKY CROSSING",
+    start: { x: 105, y: 430 },
+    exit: { x: 855, y: 105, radius: 34 },
+    supplyGoal: 6,
+    pickupCount: 14,
+    safeRoute: [
+      { x: 105, y: 430 },
+      { x: 270, y: 390 },
+      { x: 475, y: 315 },
+      { x: 665, y: 210 },
+      { x: 855, y: 105 },
+    ],
+    dangerRoute: [
+      { x: 105, y: 430 },
+      { x: 230, y: 240 },
+      { x: 430, y: 150 },
+      { x: 650, y: 130 },
+      { x: 855, y: 105 },
+    ],
+    recoveryPoints: [
+      { x: 380, y: 285, radius: 38, label: "CAMP C" },
+      { x: 690, y: 185, radius: 38, label: "CAMP D" },
+    ],
+    pools: [
+      { x: 300, y: 190, rx: 72, ry: 24 },
+      { x: 610, y: 365, rx: 88, ry: 28 },
+      { x: 505, y: 245, rx: 52, ry: 17 },
+    ],
+  };
   const GAME_DURATION = 90;
   const SUPPLY_GOAL = 5;
   const keys = new Set();
   let state = "menu";
+  let levelNumber = 1;
+  let activeLevel = LEVEL_ONE;
+  let supplyGoal = SUPPLY_GOAL;
+  let pendingLevelTwo = false;
+  let progressionTimer = null;
   let lastTime = 0;
   let elapsed = 0;
   let health = 100;
@@ -95,7 +137,12 @@
     ctx.imageSmoothingEnabled = false;
   }
 
-  function resetGame() {
+  function resetGame(level = 1, preserveScore = false) {
+    clearProgression();
+    pendingLevelTwo = false;
+    levelNumber = level;
+    activeLevel = level === 2 ? LEVEL_TWO : LEVEL_ONE;
+    supplyGoal = activeLevel.supplyGoal || SUPPLY_GOAL;
     elapsed = 0;
     health = 100;
     stamina = 100;
@@ -103,14 +150,14 @@
     currentRoute = "wild";
     lastExitWarning = -1;
     supplies = 0;
-    score = 0;
+    if (!preserveScore) score = 0;
     particles = [];
     ripples = [];
     pickupEffects = [];
     rewardPopups = [];
     player = {
-      x: LEVEL_ONE.start.x,
-      y: LEVEL_ONE.start.y,
+      x: activeLevel.start.x,
+      y: activeLevel.start.y,
       radius: 18,
       speed: 155,
       vx: 0,
@@ -127,12 +174,13 @@
       createEnemy(150, 440, "snake"),
     ];
     biome = createBiome();
-    pickups = Array.from({ length: 12 }, (_, index) => createPickup(index));
+    pickups = Array.from({ length: activeLevel.pickupCount || 12 }, (_, index) => createPickup(index));
+    levelLabel.textContent = `LEVEL 0${levelNumber} // ${activeLevel.name}`;
     updateHud();
   }
 
   function createBiome() {
-    let seed = 7319;
+    let seed = levelNumber === 2 ? 9127 : 7319;
     const seededRandom = () => {
       seed = (seed * 9301 + 49297) % 233280;
       return seed / 233280;
@@ -151,15 +199,26 @@
       size: range(4, 13),
       shade: Math.floor(range(0, 3)),
     }));
-    const logs = [
-      { x: 225, y: 340, length: 76, angle: 0.38, radius: 12 },
-      { x: 565, y: 130, length: 68, angle: -0.52, radius: 11 },
-      { x: 735, y: 410, length: 82, angle: 0.18, radius: 12 },
-    ];
-    const deepWater = [
-      { x: 360, y: 405, rx: 92, ry: 45 },
-      { x: 705, y: 165, rx: 68, ry: 36 },
-    ];
+    const logs = levelNumber === 2
+      ? [
+          { x: 255, y: 285, length: 74, angle: -0.2, radius: 12 },
+          { x: 505, y: 420, length: 88, angle: 0.58, radius: 12 },
+          { x: 730, y: 255, length: 70, angle: -0.42, radius: 11 },
+        ]
+      : [
+          { x: 225, y: 340, length: 76, angle: 0.38, radius: 12 },
+          { x: 565, y: 130, length: 68, angle: -0.52, radius: 11 },
+          { x: 735, y: 410, length: 82, angle: 0.18, radius: 12 },
+        ];
+    const deepWater = levelNumber === 2
+      ? [
+          { x: 315, y: 455, rx: 82, ry: 42 },
+          { x: 755, y: 330, rx: 78, ry: 38 },
+        ]
+      : [
+          { x: 360, y: 405, rx: 92, ry: 45 },
+          { x: 705, y: 165, rx: 68, ry: 36 },
+        ];
     const mud = Array.from({ length: 13 }, () => ({
       x: range(45, WORLD.width - 45),
       y: range(82, WORLD.height - 35),
@@ -167,14 +226,23 @@
       ry: range(8, 21),
       angle: range(-0.5, 0.5),
     }));
-    const trees = [
-      { x: 58, y: 105, scale: 1.25 },
-      { x: 895, y: 105, scale: 1.05 },
-      { x: 75, y: 475, scale: 1.18 },
-      { x: 900, y: 470, scale: 1.25 },
-      { x: 475, y: 78, scale: 0.82 },
-      { x: 512, y: 486, scale: 0.74 },
-    ];
+    const trees = levelNumber === 2
+      ? [
+          { x: 65, y: 130, scale: 1.2 },
+          { x: 895, y: 480, scale: 1.26 },
+          { x: 80, y: 475, scale: 1.1 },
+          { x: 875, y: 125, scale: 0.92 },
+          { x: 450, y: 82, scale: 0.78 },
+          { x: 535, y: 488, scale: 0.82 },
+        ]
+      : [
+          { x: 58, y: 105, scale: 1.25 },
+          { x: 895, y: 105, scale: 1.05 },
+          { x: 75, y: 475, scale: 1.18 },
+          { x: 900, y: 470, scale: 1.25 },
+          { x: 475, y: 78, scale: 0.82 },
+          { x: 512, y: 486, scale: 0.74 },
+        ];
     const lilies = Array.from({ length: 24 }, () => ({
       x: range(160, WORLD.width - 160),
       y: range(120, WORLD.height - 90),
@@ -204,12 +272,12 @@
       x = random(60, WORLD.width - 60);
       y = random(70, WORLD.height - 60);
     } while (
-      Math.hypot(x - LEVEL_ONE.start.x, y - LEVEL_ONE.start.y) < 100 ||
-      Math.hypot(x - LEVEL_ONE.exit.x, y - LEVEL_ONE.exit.y) < 90 ||
+      Math.hypot(x - activeLevel.start.x, y - activeLevel.start.y) < 100 ||
+      Math.hypot(x - activeLevel.exit.x, y - activeLevel.exit.y) < 90 ||
       !isPickupSpawnSafe(x, y)
     );
 
-    const types = ["crate", "berry", "medkit", "ration", "berry", "crate", "ration", "berry", "medkit", "crate", "crate", "crate"];
+    const types = ["crate", "berry", "medkit", "ration", "berry", "crate", "ration", "berry", "medkit", "crate", "crate", "crate", "berry", "crate"];
     return {
       x,
       y,
@@ -236,18 +304,63 @@
     tone(220, 0.08, "square");
   }
 
+  function beginLevelTwo() {
+    clearProgression();
+    pendingLevelTwo = false;
+    resetGame(2, true);
+    state = "playing";
+    gameOverScreen.classList.add("hidden");
+    lastTime = performance.now();
+    tone(260, 0.12, "square");
+  }
+
   function finishGame(won) {
     if (state !== "playing") return;
     state = "ended";
     if (won) score += 1000 + Math.ceil(GAME_DURATION - elapsed) * 10;
     updateHud();
-    resultEyebrow.textContent = won ? "RESCUE CONFIRMED" : "THE SWAMP WON";
-    resultTitle.textContent = won ? "You survived" : "You didn't make it";
+    resultEyebrow.textContent = won ? "OBJECTIVES COMPLETE" : "THE SWAMP WON";
+    resultTitle.textContent = won
+      ? levelNumber === 1 ? "LEVEL 1 COMPLETE" : "LEVEL 2 COMPLETE"
+      : "You didn't make it";
     resultMessage.textContent = won
-      ? `You escaped with ${supplies} supplies. Final score: ${score}.`
+      ? `Exit reached with ${supplies} supplies.`
       : "The swamp keeps its secrets. Try another route.";
+    resultSummary.classList.toggle("hidden", !won);
+    progressionText.textContent = "";
+    restartButton.textContent = won
+      ? levelNumber === 1 ? "CONTINUE NOW" : "PLAY LEVEL 1"
+      : "TRY AGAIN";
+    if (won) {
+      summarySupplies.textContent = `${supplies} / ${supplyGoal}`;
+      summaryHealth.textContent = `${Math.round(health)}%`;
+      summaryStamina.textContent = `${Math.round(stamina)}%`;
+      summaryScore.textContent = String(score).padStart(6, "0");
+    }
     gameOverScreen.classList.remove("hidden");
     tone(won ? 440 : 110, won ? 0.25 : 0.45, won ? "sine" : "sawtooth");
+    if (won && levelNumber === 1) scheduleLevelTwo();
+  }
+
+  function scheduleLevelTwo() {
+    pendingLevelTwo = true;
+    let seconds = 4;
+    progressionText.textContent = `LEVEL 2 IN ${seconds}...`;
+    progressionTimer = window.setInterval(() => {
+      seconds--;
+      if (seconds > 0) {
+        progressionText.textContent = `LEVEL 2 IN ${seconds}...`;
+      } else {
+        beginLevelTwo();
+      }
+    }, 1000);
+  }
+
+  function clearProgression() {
+    if (progressionTimer !== null) {
+      window.clearInterval(progressionTimer);
+      progressionTimer = null;
+    }
   }
 
   function tone(frequency, duration, type) {
@@ -330,7 +443,7 @@
       }
     }
 
-    if (distance(player, LEVEL_ONE.exit) < LEVEL_ONE.exit.radius + player.radius) {
+    if (distance(player, activeLevel.exit) < activeLevel.exit.radius + player.radius) {
       if (canEscape()) {
         finishGame(true);
         return;
@@ -456,7 +569,7 @@
     const formatted = `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
     timerElement.textContent = formatted;
     footerTimer.textContent = formatted;
-    suppliesElement.textContent = `${supplies} / ${SUPPLY_GOAL}`;
+    suppliesElement.textContent = `${supplies} / ${supplyGoal}`;
     scoreElement.textContent = String(score).padStart(6, "0");
   }
 
@@ -529,9 +642,23 @@
     ctx.strokeStyle = "#75944e";
     ctx.lineWidth = 68;
     ctx.beginPath();
-    ctx.moveTo(LEVEL_ONE.start.x, LEVEL_ONE.start.y);
-    ctx.bezierCurveTo(300, 205, 435, 355, 610, 275);
-    ctx.bezierCurveTo(700, 232, 760, 270, LEVEL_ONE.exit.x, LEVEL_ONE.exit.y);
+    ctx.moveTo(activeLevel.start.x, activeLevel.start.y);
+    ctx.bezierCurveTo(
+      activeLevel.safeRoute[1].x,
+      activeLevel.safeRoute[1].y,
+      activeLevel.safeRoute[2].x,
+      activeLevel.safeRoute[2].y,
+      activeLevel.safeRoute[3].x,
+      activeLevel.safeRoute[3].y
+    );
+    ctx.bezierCurveTo(
+      activeLevel.safeRoute[3].x,
+      activeLevel.safeRoute[3].y,
+      activeLevel.safeRoute[4].x,
+      activeLevel.safeRoute[4].y,
+      activeLevel.exit.x,
+      activeLevel.exit.y
+    );
     ctx.stroke();
     ctx.strokeStyle = "#86a85d";
     ctx.lineWidth = 53;
@@ -544,8 +671,8 @@
   }
 
   function drawRoutePaths() {
-    drawRoutePath(LEVEL_ONE.safeRoute, "#70d8c0", [13, 12], "SAFE ROUTE", 520, 370);
-    drawRoutePath(LEVEL_ONE.dangerRoute, "#f06a43", [5, 9], "DANGER ROUTE", 455, 92);
+    drawRoutePath(activeLevel.safeRoute, "#70d8c0", [13, 12], "SAFE ROUTE", 520, 370);
+    drawRoutePath(activeLevel.dangerRoute, "#f06a43", [5, 9], "DANGER ROUTE", 455, 92);
   }
 
   function drawRoutePath(points, color, dash, label, labelX, labelY) {
@@ -569,7 +696,7 @@
 
   function drawRecoveryPoints() {
     const time = performance.now() / 1000;
-    for (const point of LEVEL_ONE.recoveryPoints) {
+    for (const point of activeLevel.recoveryPoints) {
       ctx.save();
       ctx.translate(point.x, point.y);
       ctx.strokeStyle = "rgba(112, 216, 192, 0.72)";
@@ -598,7 +725,7 @@
 
   function drawShallowPools() {
     const time = performance.now() / 1000;
-    for (const pool of LEVEL_ONE.pools) {
+    for (const pool of activeLevel.pools) {
       ctx.save();
       ctx.fillStyle = "rgba(73, 142, 143, 0.62)";
       ctx.beginPath();
@@ -783,9 +910,9 @@
   }
 
   function drawLevelMarkers() {
-      const start = LEVEL_ONE.start;
-      const exit = LEVEL_ONE.exit;
-      const exitReady = canEscape();
+      const start = activeLevel.start;
+      const exit = activeLevel.exit;
+      const exitReady = hasEscapeRequirements();
       const time = performance.now() / 1000;
 
       ctx.save();
@@ -818,7 +945,7 @@
       ctx.fillStyle = exitReady ? "rgba(185, 239, 69, 0.15)" : "rgba(15, 24, 17, 0.5)";
       ctx.fillRect(exit.x - 19, exit.y - 16, 38, 40);
       ctx.fillStyle = "#eef5d6";
-      ctx.fillText(exitReady ? "EXIT" : "EXIT • NEEDS: 5 / 35 / 20", exit.x, exit.y + 43);
+      ctx.fillText(exitReady ? "EXIT" : `EXIT • NEEDS: ${supplyGoal} / 35 / 20`, exit.x, exit.y + 43);
       ctx.restore();
   }
 
@@ -1021,18 +1148,23 @@
   }
 
   function canEscape() {
-    return supplies >= SUPPLY_GOAL && health >= 35 && stamina >= 20;
+    return hasEscapeRequirements() &&
+      distance(player, activeLevel.exit) < activeLevel.exit.radius + player.radius;
+  }
+
+  function hasEscapeRequirements() {
+    return supplies >= supplyGoal && health >= 35 && stamina >= 20;
   }
 
   function getRecoveryPoint() {
-    return LEVEL_ONE.recoveryPoints.find(
+    return activeLevel.recoveryPoints.find(
       (point) => distance(player, point) < point.radius
     );
   }
 
   function getRouteStatus() {
-    const safeDistance = distanceToPolyline(player, LEVEL_ONE.safeRoute);
-    const dangerDistance = distanceToPolyline(player, LEVEL_ONE.dangerRoute);
+    const safeDistance = distanceToPolyline(player, activeLevel.safeRoute);
+    const dangerDistance = distanceToPolyline(player, activeLevel.dangerRoute);
     if (safeDistance < 52 && dangerDistance < 52) return "wild";
     if (safeDistance < 52) return "safe";
     if (dangerDistance < 52) return "danger";
@@ -1224,7 +1356,10 @@
     exitScreen.classList.add("hidden");
     startScreen.classList.remove("hidden");
   });
-  restartButton.addEventListener("click", startGame);
+  restartButton.addEventListener("click", () => {
+    if (pendingLevelTwo) beginLevelTwo();
+    else startGame();
+  });
   soundButton.addEventListener("click", () => {
     soundEnabled = !soundEnabled;
     soundIcon.textContent = soundEnabled ? "♪" : "×";

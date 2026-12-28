@@ -461,6 +461,45 @@ canvas {
   line-height: 1.7;
 }
 
+.result-summary {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin: 0 0 16px;
+}
+
+.result-summary.hidden {
+  display: none;
+}
+
+.result-summary div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 9px 11px;
+  border: 1px solid rgba(185, 239, 69, 0.14);
+  background: rgba(185, 239, 69, 0.035);
+}
+
+.result-summary span {
+  color: var(--muted);
+  font-size: 0.52rem;
+  letter-spacing: 0.1em;
+}
+
+.result-summary b {
+  color: var(--acid);
+  font-size: 0.68rem;
+}
+
+.progression-text {
+  min-height: 1.2em;
+  margin: 0 0 14px !important;
+  color: var(--acid) !important;
+  font-size: 0.62rem !important;
+  letter-spacing: 0.08em;
+}
+
 .primary-button {
   border: 0;
   padding: 15px 22px;
