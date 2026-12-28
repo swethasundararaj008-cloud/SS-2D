@@ -249,7 +249,15 @@
       size: range(4, 10),
       phase: range(0, Math.PI * 2),
     }));
-    return { grass, stones, mud, logs, deepWater, trees, lilies };
+    const motes = Array.from({ length: levelNumber === 2 ? 24 : 48 }, () => ({
+      x: range(20, WORLD.width - 20),
+      y: range(65, WORLD.height - 20),
+      size: range(1, 3.2),
+      phase: range(0, Math.PI * 2),
+      drift: range(5, 16),
+      tone: Math.floor(range(0, 3)),
+    }));
+    return { grass, stones, mud, logs, deepWater, trees, lilies, motes };
   }
 
   function createEnemy(x, y, type) {
@@ -301,7 +309,7 @@
     startScreen.classList.add("hidden");
     gameOverScreen.classList.add("hidden");
     lastTime = performance.now();
-    tone(220, 0.08, "square");
+    playLevelStartJingle();
   }
 
   function beginLevelTwo() {
@@ -378,6 +386,12 @@
       oscillator.stop(audioContext.currentTime + duration);
     } catch {
       soundEnabled = false;
+    }
+
+    function playLevelStartJingle() {
+      tone(220, 0.07, "square");
+      window.setTimeout(() => tone(330, 0.08, "square"), 90);
+      window.setTimeout(() => tone(440, 0.12, "sine"), 190);
     }
   }
 
@@ -609,6 +623,7 @@
     drawLilies();
     biome.trees.forEach(drawTree);
     drawReedBeds();
+    if (levelNumber === 1) drawLevelOneAtmosphere();
     drawLevelMarkers();
   }
 
@@ -789,6 +804,17 @@
       ctx.bezierCurveTo(730, y - 25, 824, y + 12, 955, y - 7);
       ctx.stroke();
     }
+
+    ctx.strokeStyle = "rgba(220, 247, 201, 0.22)";
+    ctx.lineWidth = 1;
+    for (let i = 0; i < 7; i++) {
+      const x = ((time * 35 + i * 157) % (WORLD.width + 120)) - 60;
+      const y = 112 + i * 10 + Math.sin(time + i) * 3;
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(x + 32 + Math.sin(time * 1.4 + i) * 8, y);
+      ctx.stroke();
+    }
     ctx.restore();
   }
 
@@ -832,7 +858,7 @@
     const colors = ["#2f6b3e", "#3e7950", "#557b42"];
     ctx.lineWidth = 1.5;
     for (const tuft of biome.grass) {
-      const sway = Math.sin(time * 1.5 + tuft.phase) * 2;
+      const sway = Math.sin(time * 1.5 + tuft.phase) * (levelNumber === 1 ? 2.8 : 2);
       ctx.strokeStyle = colors[tuft.tone];
       ctx.beginPath();
       ctx.moveTo(tuft.x, tuft.y);
@@ -907,6 +933,23 @@
       ctx.quadraticCurveTo(x + 7 + sway, y - 12, x + 9 + sway, y - 27);
       ctx.stroke();
     }
+
+  }
+
+  function drawLevelOneAtmosphere() {
+    const time = performance.now() / 1000;
+    ctx.save();
+    ctx.globalCompositeOperation = "screen";
+    for (const mote of biome.motes) {
+      const x = mote.x + Math.sin(time * 0.55 + mote.phase) * mote.drift;
+      const y = mote.y + Math.cos(time * 0.38 + mote.phase) * 8;
+      const pulse = 0.45 + Math.sin(time * 1.8 + mote.phase) * 0.25;
+      const colors = ["#d8f1a8", "#f7e7a2", "#9ed8b4"];
+      ctx.globalAlpha = Math.max(0.12, pulse);
+      ctx.fillStyle = colors[mote.tone];
+      ctx.fillRect(Math.round(x), Math.round(y), mote.size, mote.size);
+    }
+    ctx.restore();
   }
 
   function drawLevelMarkers() {

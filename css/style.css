@@ -196,10 +196,19 @@ canvas {
   transition: opacity 220ms ease;
 }
 
+.overlay:not(.hidden) {
+  transition: opacity 220ms ease, visibility 0s linear 0s;
+}
+
 .overlay.hidden {
   visibility: hidden;
   opacity: 0;
   pointer-events: none;
+  transition: opacity 220ms ease, visibility 0s linear 220ms;
+}
+
+.overlay:not(.hidden) .panel {
+  animation: screenEnter 320ms ease-out both;
 }
 
 .menu-overlay {
@@ -609,6 +618,17 @@ footer b {
 @keyframes menuReveal {
   from { opacity: 0; transform: translateY(16px) scale(0.98); }
   to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes screenEnter {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
 }
 
 @keyframes mistFlow {
