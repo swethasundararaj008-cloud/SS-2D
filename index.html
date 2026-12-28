@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#07140f" />
+    <title>Swamp Survival</title>
+    <link rel="stylesheet" href="css/style.css" />
+  </head>
+  <body>
+    <main class="game-shell">
+      <header class="topbar">
+        <div>
+          <p class="eyebrow">SILENT ROOM PRESENTS</p>
+          <h1>SWAMP <span>SURVIVAL</span></h1>
+        </div>
+        <button id="soundButton" class="icon-button" type="button" aria-label="Toggle sound">
+          <span aria-hidden="true">♪</span>
+        </button>
+      </header>
+
+      <section class="game-card" aria-label="Swamp Survival game">
+        <canvas id="gameCanvas" width="960" height="540" aria-label="Swamp Survival play area"></canvas>
+
+        <div id="startScreen" class="overlay">
+          <div class="panel">
+            <p class="eyebrow">THE SUN IS SETTING</p>
+            <h2>Escape the swamp</h2>
+            <p>Collect supplies, avoid predators, and survive until the rescue boat arrives.</p>
+            <button id="startButton" class="primary-button" type="button">START SURVIVAL</button>
+            <div class="controls-hint">
+              <span>MOVE <b>WASD / ARROWS</b></span>
+              <span>SPRINT <b>SHIFT</b></span>
+            </div>
+          </div>
+        </div>
+
+        <div id="gameOverScreen" class="overlay hidden">
+          <div class="panel">
+            <p id="resultEyebrow" class="eyebrow">THE SWAMP WON</p>
+            <h2 id="resultTitle">You didn't make it</h2>
+            <p id="resultMessage">The swamp keeps its secrets.</p>
+            <button id="restartButton" class="primary-button" type="button">TRY AGAIN</button>
+          </div>
+        </div>
+
+        <div class="hud" aria-live="polite">
+          <div class="hud-item">
+            <span>HEALTH</span>
+            <div class="bar"><i id="healthBar"></i></div>
+          </div>
+          <div class="hud-item">
+            <span>STAMINA</span>
+            <div class="bar stamina"><i id="staminaBar"></i></div>
+          </div>
+          <div class="hud-item compact">
+            <span>SURVIVE</span>
+            <strong id="timer">01:30</strong>
+          </div>
+          <div class="hud-item compact">
+            <span>SUPPLIES</span>
+            <strong id="supplies">0 / 5</strong>
+          </div>
+        </div>
+
+        <div class="touch-controls" aria-label="Touch controls">
+          <div class="dpad">
+            <button type="button" data-key="ArrowUp" aria-label="Move up">▲</button>
+            <button type="button" data-key="ArrowLeft" aria-label="Move left">◀</button>
+            <button type="button" data-key="ArrowDown" aria-label="Move down">▼</button>
+            <button type="button" data-key="ArrowRight" aria-label="Move right">▶</button>
+          </div>
+          <button class="sprint-button" type="button" data-key="ShiftLeft" aria-label="Sprint">SPRINT</button>
+        </div>
+      </section>
+
+      <footer>
+        <p><span class="status-dot"></span> RESCUE ETA <b id="footerTimer">01:30</b></p>
+        <p>Collect 5 supplies to boost your chance of rescue.</p>
+      </footer>
+    </main>
+
+    <script src="js/game.js"></script>
+  </body>
+</html>
