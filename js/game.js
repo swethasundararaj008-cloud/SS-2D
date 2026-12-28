@@ -26,6 +26,7 @@
   const resultMessage = document.getElementById("resultMessage");
 
   const WORLD = { width: 960, height: 540 };
+  const WORLD_BOUNDS = { left: 26, right: 934, top: 26, bottom: 518 };
   const GAME_DURATION = 90;
   const SUPPLY_GOAL = 5;
   const keys = new Set();
@@ -67,9 +68,13 @@
     player = {
       x: WORLD.width / 2,
       y: WORLD.height / 2,
-      radius: 15,
+      radius: 18,
       speed: 155,
-      angle: 0,
+      vx: 0,
+      vy: 0,
+      facing: "down",
+      walkCycle: 0,
+      moving: false,
       invulnerable: 0,
     };
     enemies = [
@@ -213,19 +218,33 @@
     const sprinting = (keys.has("ShiftLeft") || keys.has("ShiftRight")) && stamina > 2;
     let dx = (right ? 1 : 0) - (left ? 1 : 0);
     let dy = (down ? 1 : 0) - (up ? 1 : 0);
+    const inputMagnitude = Math.hypot(dx, dy);
+    player.moving = inputMagnitude > 0;
 
-    if (dx || dy) {
-      const magnitude = Math.hypot(dx, dy);
-      dx /= magnitude;
-      dy /= magnitude;
+    if (player.moving) {
+      dx /= inputMagnitude;
+      dy /= inputMagnitude;
       const speed = player.speed * (sprinting ? 1.75 : 1);
-      player.x = clamp(player.x + dx * speed * dt, 20, WORLD.width - 20);
-      player.y = clamp(player.y + dy * speed * dt, 62, WORLD.height - 20);
-      player.angle = Math.atan2(dy, dx);
+      const targetVx = dx * speed;
+      const targetVy = dy * speed;
+      const acceleration = 1050;
+      player.vx += clamp(targetVx - player.vx, -acceleration * dt, acceleration * dt);
+      player.vy += clamp(targetVy - player.vy, -acceleration * dt, acceleration * dt);
+      player.facing = Math.abs(dx) > Math.abs(dy)
+        ? (dx < 0 ? "left" : "right")
+        : (dy < 0 ? "up" : "down");
+      player.walkCycle += Math.hypot(player.vx, player.vy) * dt * 0.055;
       stamina = clamp(stamina - (sprinting ? 34 : -17) * dt, 0, 100);
     } else {
+      const friction = 1350;
+      player.vx = moveToward(player.vx, 0, friction * dt);
+      player.vy = moveToward(player.vy, 0, friction * dt);
       stamina = clamp(stamina + 17 * dt, 0, 100);
     }
+
+    player.x += player.vx * dt;
+    player.y += player.vy * dt;
+    applyWorldBounds();
 
     for (const enemy of enemies) updateEnemy(enemy, dt);
     for (const pickup of pickups) {
@@ -243,8 +262,9 @@
         health = clamp(health - (enemy.type === "gator" ? 28 : 15), 0, 100);
         player.invulnerable = 1.1;
         const pushAngle = Math.atan2(player.y - enemy.y, player.x - enemy.x);
-        player.x = clamp(player.x + Math.cos(pushAngle) * 35, 20, WORLD.width - 20);
-        player.y = clamp(player.y + Math.sin(pushAngle) * 35, 62, WORLD.height - 20);
+        player.x += Math.cos(pushAngle) * 35;
+        player.y += Math.sin(pushAngle) * 35;
+        applyWorldBounds();
         burst(player.x, player.y, "#f06a43", 10);
         tone(95, 0.18, "sawtooth");
       }
@@ -541,21 +561,89 @@
   }
 
   function drawPlayer() {
+    const step = player.moving ? Math.sin(player.walkCycle) : 0;
+    const bob = player.moving ? Math.abs(Math.sin(player.walkCycle)) * 1.5 : 0;
+    const facingLeft = player.facing === "left";
+    const facingRight = player.facing === "right";
+    const facingUp = player.facing === "up";
+
     ctx.save();
-    ctx.translate(player.x, player.y);
-    ctx.rotate(player.angle);
+    ctx.translate(Math.round(player.x), Math.round(player.y + bob));
     ctx.globalAlpha = player.invulnerable > 0 && Math.floor(player.invulnerable * 10) % 2 ? 0.45 : 1;
-    ctx.fillStyle = "#d9e5da";
+
+    ctx.fillStyle = "rgba(2, 8, 5, 0.38)";
     ctx.beginPath();
-    ctx.arc(0, 0, player.radius, 0, Math.PI * 2);
+    ctx.ellipse(0, 17, 14, 5, 0, 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillStyle = "#1b3326";
-    ctx.beginPath();
-    ctx.arc(5, 0, 5, 0, Math.PI * 2);
-    ctx.fill();
+
+    ctx.fillStyle = "#2b4935";
+    ctx.fillRect(-10, 4, 7, 13 + step * 2);
+    ctx.fillRect(3, 4, 7, 13 - step * 2);
+    ctx.fillStyle = "#17271e";
+    ctx.fillRect(-11, 15 + step * 2, 8, 4);
+    ctx.fillRect(3, 15 - step * 2, 8, 4);
+
+    ctx.fillStyle = "#d0aa67";
+    ctx.fillRect(-13, -6, 26, 14);
+    ctx.fillStyle = "#627849";
+    ctx.fillRect(-11, -6, 22, 13);
+    ctx.fillStyle = "#3d5d43";
+    ctx.fillRect(-13, -3, 5, 10);
+    ctx.fillRect(8, -3, 5, 10);
+
+    ctx.fillStyle = "#8e6044";
+    ctx.fillRect(-8, -18, 16, 14);
+    ctx.fillStyle = "#d8a576";
+    ctx.fillRect(-7, -17, 14, 12);
+    ctx.fillStyle = "#30251d";
+    ctx.fillRect(-8, -18, 16, 4);
+
+    ctx.fillStyle = "#c49a55";
+    ctx.fillRect(-11, -22, 22, 5);
+    ctx.fillStyle = "#e1b96d";
+    ctx.fillRect(-8, -25, 16, 4);
+    ctx.fillStyle = "#5b412b";
+    ctx.fillRect(-7, -18, 14, 2);
+
+    if (!facingUp) {
+      ctx.fillStyle = "#1d2a22";
+      if (facingLeft) {
+        ctx.fillRect(-6, -14, 3, 3);
+      } else if (facingRight) {
+        ctx.fillRect(3, -14, 3, 3);
+      } else {
+        ctx.fillRect(-5, -14, 3, 3);
+        ctx.fillRect(2, -14, 3, 3);
+      }
+    }
+
     ctx.fillStyle = "#b9ef45";
-    ctx.fillRect(10, -3, 13, 6);
+    ctx.fillRect(facingLeft ? -16 : facingRight ? 11 : -3, -5, 5, 5);
     ctx.restore();
+  }
+
+  function moveToward(value, target, maxDelta) {
+    if (value < target) return Math.min(value + maxDelta, target);
+    if (value > target) return Math.max(value - maxDelta, target);
+    return target;
+  }
+
+  function applyWorldBounds() {
+    if (player.x < WORLD_BOUNDS.left) {
+      player.x = WORLD_BOUNDS.left;
+      player.vx = Math.max(0, player.vx);
+    } else if (player.x > WORLD_BOUNDS.right) {
+      player.x = WORLD_BOUNDS.right;
+      player.vx = Math.min(0, player.vx);
+    }
+
+    if (player.y < WORLD_BOUNDS.top) {
+      player.y = WORLD_BOUNDS.top;
+      player.vy = Math.max(0, player.vy);
+    } else if (player.y > WORLD_BOUNDS.bottom) {
+      player.y = WORLD_BOUNDS.bottom;
+      player.vy = Math.min(0, player.vy);
+    }
   }
 
   function drawParticle(particle) {
