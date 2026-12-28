@@ -36,6 +36,7 @@
   const progressionText = document.getElementById("progressionText");
   const levelLabel = document.getElementById("levelLabel");
   const objectivePanel = document.getElementById("objectivePanel");
+  const objectiveTitle = document.getElementById("objectiveTitle");
   const objectiveSupplies = document.getElementById("objectiveSupplies");
   const objectiveSwitches = document.getElementById("objectiveSwitches");
   const objectiveHazards = document.getElementById("objectiveHazards");
@@ -125,6 +126,50 @@
       { id: "level2_gate", switchId: "level2_gate", x: 540, y: 315, width: 18, height: 90, angle: 0 },
     ],
   };
+  const LEVEL_THREE = {
+    name: "MOONLIT GROTTO",
+    start: { x: 100, y: 95 },
+    exit: { x: 855, y: 445, radius: 34 },
+    supplyGoal: 7,
+    pickupCount: 12,
+    staminaLimit: 64,
+    exitHealth: 45,
+    exitStamina: 20,
+    safeRoute: [
+      { x: 100, y: 95 },
+      { x: 280, y: 145 },
+      { x: 470, y: 250 },
+      { x: 680, y: 330 },
+      { x: 855, y: 445 },
+    ],
+    dangerRoute: [
+      { x: 100, y: 95 },
+      { x: 240, y: 250 },
+      { x: 420, y: 390 },
+      { x: 650, y: 420 },
+      { x: 855, y: 445 },
+    ],
+    recoveryPoints: [
+      { x: 460, y: 245, radius: 36, label: "CAMP E" },
+    ],
+    pools: [
+      { x: 290, y: 320, rx: 72, ry: 24 },
+      { x: 645, y: 120, rx: 82, ry: 27 },
+      { x: 545, y: 390, rx: 58, ry: 19 },
+    ],
+    switches: [
+      { id: "level3_bridge", x: 180, y: 385, radius: 24, label: "ACTIVATE BRIDGE", staminaCost: 12 },
+      { id: "level3_gate", x: 405, y: 180, radius: 24, label: "OPEN GATE", staminaCost: 10 },
+      { id: "level3_final", x: 735, y: 315, radius: 24, label: "UNLOCK EXIT", staminaCost: 15 },
+    ],
+    bridges: [
+      { id: "level3_bridge", switchId: "level3_bridge", x: 310, y: 405, length: 168, width: 34, angle: 0, waterIndex: 0 },
+    ],
+    gates: [
+      { id: "level3_gate", switchId: "level3_gate", x: 540, y: 260, width: 18, height: 90, angle: 0 },
+      { id: "level3_final", switchId: "level3_final", x: 690, y: 415, width: 18, height: 86, angle: 0 },
+    ],
+  };
   const GAME_DURATION = 90;
   const SUPPLY_GOAL = 5;
   const keys = new Set();
@@ -134,6 +179,7 @@
   let supplyGoal = SUPPLY_GOAL;
   let staminaLimit = 100;
   let pendingLevelTwo = false;
+  let pendingLevelThree = false;
   let progressionTimer = null;
   let lastTime = 0;
   let elapsed = 0;
@@ -148,6 +194,7 @@
   let score = 0;
   let soundEnabled = true;
   let audioContext;
+  let ambientNodes = null;
   let player;
   let enemies = [];
   let floatingObstacles = [];
@@ -174,17 +221,19 @@
   }
 
   function markHazardHit() {
-    if (levelNumber !== 2 || hazardCooldown > 0) return;
+    if (levelNumber < 2 || hazardCooldown > 0) return;
     hazardHits++;
     hazardCooldown = 1.25;
     tone(115, 0.11, "sawtooth");
   }
 
   function resetGame(level = 1, preserveScore = false) {
+    stopAtmosphericSound();
     clearProgression();
     pendingLevelTwo = false;
+    pendingLevelThree = false;
     levelNumber = level;
-    activeLevel = level === 2 ? LEVEL_TWO : LEVEL_ONE;
+    activeLevel = level === 3 ? LEVEL_THREE : level === 2 ? LEVEL_TWO : LEVEL_ONE;
     supplyGoal = activeLevel.supplyGoal || SUPPLY_GOAL;
     staminaLimit = activeLevel.staminaLimit || 100;
     elapsed = 0;
@@ -226,12 +275,15 @@
     biome = createBiome();
     pickups = Array.from({ length: activeLevel.pickupCount || 12 }, (_, index) => createPickup(index));
     levelLabel.textContent = `LEVEL 0${levelNumber} // ${activeLevel.name}`;
-    objectivePanel.classList.toggle("hidden", levelNumber !== 2);
+    objectivePanel.classList.toggle("hidden", levelNumber < 2);
+    objectiveTitle.textContent = levelNumber === 3
+      ? "GROTTO OBJECTIVES"
+      : "MIDNIGHT OBJECTIVES";
     updateHud();
   }
 
   function createBiome() {
-    let seed = levelNumber === 2 ? 9127 : 7319;
+    let seed = levelNumber === 3 ? 14113 : levelNumber === 2 ? 9127 : 7319;
     const seededRandom = () => {
       seed = (seed * 9301 + 49297) % 233280;
       return seed / 233280;
@@ -250,7 +302,13 @@
       size: range(4, 13),
       shade: Math.floor(range(0, 3)),
     }));
-    const logs = levelNumber === 2
+    const logs = levelNumber === 3
+      ? [
+          { x: 210, y: 270, length: 72, angle: -0.25, radius: 12 },
+          { x: 515, y: 435, length: 82, angle: 0.5, radius: 12 },
+          { x: 760, y: 210, length: 72, angle: -0.38, radius: 11 },
+        ]
+      : levelNumber === 2
       ? [
           { x: 255, y: 285, length: 74, angle: -0.2, radius: 12 },
           { x: 505, y: 420, length: 88, angle: 0.58, radius: 12 },
@@ -261,7 +319,12 @@
           { x: 565, y: 130, length: 68, angle: -0.52, radius: 11 },
           { x: 735, y: 410, length: 82, angle: 0.18, radius: 12 },
         ];
-    const deepWater = levelNumber === 2
+    const deepWater = levelNumber === 3
+      ? [
+          { x: 310, y: 405, rx: 90, ry: 45 },
+          { x: 705, y: 165, rx: 75, ry: 38 },
+        ]
+      : levelNumber === 2
       ? [
           { x: 315, y: 455, rx: 82, ry: 42 },
           { x: 755, y: 330, rx: 78, ry: 38 },
@@ -277,7 +340,16 @@
       ry: range(8, 21),
       angle: range(-0.5, 0.5),
     }));
-    const trees = levelNumber === 2
+    const trees = levelNumber === 3
+      ? [
+          { x: 55, y: 150, scale: 1.2 },
+          { x: 905, y: 490, scale: 1.22 },
+          { x: 95, y: 480, scale: 1.12 },
+          { x: 870, y: 90, scale: 0.96 },
+          { x: 480, y: 75, scale: 0.82 },
+          { x: 565, y: 495, scale: 0.78 },
+        ]
+      : levelNumber === 2
       ? [
           { x: 65, y: 130, scale: 1.2 },
           { x: 895, y: 480, scale: 1.26 },
@@ -300,14 +372,14 @@
       size: range(4, 10),
       phase: range(0, Math.PI * 2),
     }));
-    const mushrooms = Array.from({ length: levelNumber === 2 ? 22 : 0 }, () => ({
+    const mushrooms = Array.from({ length: levelNumber >= 2 ? (levelNumber === 3 ? 30 : 22) : 0 }, () => ({
       x: range(45, WORLD.width - 45),
       y: range(80, WORLD.height - 45),
       size: range(4, 9),
       phase: range(0, Math.PI * 2),
       tone: Math.floor(range(0, 3)),
     }));
-    const motes = Array.from({ length: levelNumber === 2 ? 24 : 48 }, () => ({
+    const motes = Array.from({ length: levelNumber >= 2 ? (levelNumber === 3 ? 56 : 24) : 48 }, () => ({
       x: range(20, WORLD.width - 20),
       y: range(65, WORLD.height - 20),
       size: range(1, 3.2),
@@ -340,7 +412,13 @@
   }
 
   function createFloatingObstacles() {
-    const data = levelNumber === 2
+    const data = levelNumber === 3
+      ? [
+          { x: 310, y: 405, radius: 17, axis: "x", range: 64, speed: 0.92, phase: 0.4 },
+          { x: 705, y: 165, radius: 15, axis: "y", range: 52, speed: 0.78, phase: 1.7 },
+          { x: 545, y: 390, radius: 12, axis: "x", range: 38, speed: 1.1, phase: 2.2 },
+        ]
+      : levelNumber === 2
       ? [
           { x: 315, y: 455, radius: 15, axis: "x", range: 70, speed: 0.8, phase: 0.2 },
           { x: 755, y: 330, radius: 18, axis: "y", range: 48, speed: 0.65, phase: 1.4 },
@@ -353,7 +431,12 @@
   }
 
   function createCurrents() {
-    return levelNumber === 2
+    return levelNumber === 3
+      ? [
+          { x: 310, y: 405, rx: 90, ry: 45, forceX: 38, forceY: -20, label: "CURRENT" },
+          { x: 705, y: 165, rx: 75, ry: 38, forceX: -32, forceY: 22, label: "CURRENT" },
+        ]
+      : levelNumber === 2
       ? [
           { x: 315, y: 455, rx: 82, ry: 42, forceX: 34, forceY: -18, label: "CURRENT" },
           { x: 755, y: 330, rx: 78, ry: 38, forceX: -28, forceY: 24, label: "CURRENT" },
@@ -376,7 +459,9 @@
       !isPickupSpawnSafe(x, y)
     );
 
-    const types = levelNumber === 2
+    const types = levelNumber === 3
+      ? ["crate", "berry", "crate", "ration", "crate", "medkit", "crate", "berry", "crate", "ration", "crate", "crate"]
+      : levelNumber === 2
       ? ["crate", "berry", "crate", "ration", "crate", "medkit", "crate", "berry", "crate", "crate"]
       : ["crate", "berry", "medkit", "ration", "berry", "crate", "ration", "berry", "medkit", "crate", "crate", "crate", "berry", "crate"];
     return {
@@ -408,11 +493,24 @@
   function beginLevelTwo() {
     clearProgression();
     pendingLevelTwo = false;
+    pendingLevelThree = false;
     resetGame(2, true);
     state = "playing";
     gameOverScreen.classList.add("hidden");
     lastTime = performance.now();
+    startAtmosphericSound();
     tone(260, 0.12, "square");
+  }
+
+  function beginLevelThree() {
+    clearProgression();
+    pendingLevelThree = false;
+    resetGame(3, true);
+    state = "playing";
+    gameOverScreen.classList.add("hidden");
+    lastTime = performance.now();
+    startAtmosphericSound();
+    tone(300, 0.14, "square");
   }
 
   function finishGame(won) {
@@ -422,7 +520,11 @@
     updateHud();
     resultEyebrow.textContent = won ? "OBJECTIVES COMPLETE" : "THE SWAMP WON";
     resultTitle.textContent = won
-      ? levelNumber === 1 ? "LEVEL 1 COMPLETE" : "LEVEL 2 COMPLETE"
+      ? levelNumber === 1
+        ? "LEVEL 1 COMPLETE"
+        : levelNumber === 2
+          ? "LEVEL 2 COMPLETE"
+          : "LEVEL 3 COMPLETE"
       : "You didn't make it";
     resultMessage.textContent = won
       ? `Exit reached with ${supplies} supplies.`
@@ -430,7 +532,11 @@
     resultSummary.classList.toggle("hidden", !won);
     progressionText.textContent = "";
     restartButton.textContent = won
-      ? levelNumber === 1 ? "CONTINUE NOW" : "PLAY LEVEL 1"
+      ? levelNumber === 1
+        ? "CONTINUE NOW"
+        : levelNumber === 2
+          ? "CONTINUE NOW"
+          : "PLAY LEVEL 1"
       : "TRY AGAIN";
     if (won) {
       summarySupplies.textContent = `${supplies} / ${supplyGoal}`;
@@ -441,6 +547,7 @@
     gameOverScreen.classList.remove("hidden");
     tone(won ? 440 : 110, won ? 0.25 : 0.45, won ? "sine" : "sawtooth");
     if (won && levelNumber === 1) scheduleLevelTwo();
+    if (won && levelNumber === 2) scheduleLevelThree();
   }
 
   function scheduleLevelTwo() {
@@ -457,7 +564,22 @@
     }, 1000);
   }
 
+  function scheduleLevelThree() {
+    pendingLevelThree = true;
+    let seconds = 4;
+    progressionText.textContent = `LEVEL 3 IN ${seconds}...`;
+    progressionTimer = window.setInterval(() => {
+      seconds--;
+      if (seconds > 0) {
+        progressionText.textContent = `LEVEL 3 IN ${seconds}...`;
+      } else {
+        beginLevelThree();
+      }
+    }, 1000);
+  }
+
   function clearProgression() {
+    pendingLevelThree = false;
     if (progressionTimer !== null) {
       window.clearInterval(progressionTimer);
       progressionTimer = null;
@@ -480,12 +602,50 @@
     } catch {
       soundEnabled = false;
     }
+  }
 
-    function playLevelStartJingle() {
-      tone(220, 0.07, "square");
-      window.setTimeout(() => tone(330, 0.08, "square"), 90);
-      window.setTimeout(() => tone(440, 0.12, "sine"), 190);
+  function playLevelStartJingle() {
+    tone(220, 0.07, "square");
+    window.setTimeout(() => tone(330, 0.08, "square"), 90);
+    window.setTimeout(() => tone(440, 0.12, "sine"), 190);
+  }
+
+  function startAtmosphericSound() {
+    if (!soundEnabled || levelNumber < 2) return;
+    stopAtmosphericSound();
+    try {
+      audioContext ||= new (window.AudioContext || window.webkitAudioContext)();
+      const oscillator = audioContext.createOscillator();
+      const harmonic = audioContext.createOscillator();
+      const filter = audioContext.createBiquadFilter();
+      const gain = audioContext.createGain();
+      oscillator.type = "sine";
+      harmonic.type = "triangle";
+      oscillator.frequency.value = levelNumber === 3 ? 46 : 58;
+      harmonic.frequency.value = levelNumber === 3 ? 92 : 116;
+      filter.type = "lowpass";
+      filter.frequency.value = levelNumber === 3 ? 280 : 230;
+      gain.gain.value = levelNumber === 3 ? 0.014 : 0.011;
+      oscillator.connect(filter);
+      harmonic.connect(filter);
+      filter.connect(gain).connect(audioContext.destination);
+      oscillator.start();
+      harmonic.start();
+      ambientNodes = { oscillator, harmonic, gain };
+    } catch {
+      soundEnabled = false;
     }
+  }
+
+  function stopAtmosphericSound() {
+    if (!ambientNodes) return;
+    try {
+      ambientNodes.oscillator.stop();
+      ambientNodes.harmonic.stop();
+    } catch {
+      // The nodes may already be stopped by the browser.
+    }
+    ambientNodes = null;
   }
 
   function update(dt) {
@@ -751,7 +911,7 @@
     staminaBar.style.width = `${(stamina / staminaLimit) * 100}%`;
     staminaBar.classList.toggle("low", stamina <= 28);
     staminaStatus.className = exhausted ? "exhausted" : !player.moving ? "resting" : "";
-    const staminaLabel = levelNumber === 2 ? ` • ${staminaLimit} CAP` : "";
+    const staminaLabel = levelNumber >= 2 ? ` • ${staminaLimit} CAP` : "";
     staminaStatus.textContent = exhausted
       ? "EXHAUSTED — RECOVER"
       : !player.moving
@@ -773,7 +933,7 @@
   }
 
   function updateObjectivePanel() {
-    if (levelNumber !== 2) return;
+    if (levelNumber < 2) return;
     const activeSwitches = activeLevel.switches.filter(
       (switchData) => mechanismState.switches[switchData.id]
     ).length;
@@ -814,7 +974,11 @@
 
   function drawSwamp() {
     const gradient = ctx.createLinearGradient(0, 0, 0, WORLD.height);
-    if (levelNumber === 2) {
+    if (levelNumber === 3) {
+      gradient.addColorStop(0, "#241640");
+      gradient.addColorStop(0.48, "#16284d");
+      gradient.addColorStop(1, "#07192b");
+    } else if (levelNumber === 2) {
       gradient.addColorStop(0, "#17233f");
       gradient.addColorStop(0.48, "#132d3c");
       gradient.addColorStop(1, "#091b27");
@@ -826,7 +990,7 @@
     ctx.fillStyle = gradient;
     ctx.fillRect(0, 0, WORLD.width, WORLD.height);
 
-    if (levelNumber === 2) drawMoonlight();
+    if (levelNumber >= 2) drawMoonlight();
     else drawSunRays();
     drawGrassyPath();
     drawRoutePaths();
@@ -842,11 +1006,12 @@
     drawGrass();
     drawStones();
     drawLilies();
-    if (levelNumber === 2) drawMoonShadows();
+    if (levelNumber >= 2) drawMoonShadows();
     biome.trees.forEach(drawTree);
     drawReedBeds();
     if (levelNumber === 1) drawLevelOneAtmosphere();
     else drawMushrooms();
+    if (levelNumber === 3) drawLevelThreeAtmosphere();
     drawGates();
     drawSwitches();
     drawLevelMarkers();
@@ -878,34 +1043,36 @@
 
   function drawMoonlight() {
     const time = performance.now() / 1000;
-    const glow = ctx.createRadialGradient(780, 72, 10, 780, 72, 190);
+    const moonX = levelNumber === 3 ? 150 : 780;
+    const moonY = levelNumber === 3 ? 78 : 72;
+    const glow = ctx.createRadialGradient(moonX, moonY, 10, moonX, moonY, levelNumber === 3 ? 230 : 190);
     glow.addColorStop(0, "rgba(202, 226, 255, 0.34)");
     glow.addColorStop(0.28, "rgba(122, 166, 220, 0.13)");
     glow.addColorStop(1, "rgba(68, 107, 158, 0)");
     ctx.fillStyle = glow;
-    ctx.fillRect(560, 0, 400, 330);
+    ctx.fillRect(levelNumber === 3 ? 0 : 560, 0, 400, 330);
 
     ctx.save();
     ctx.shadowBlur = 28;
     ctx.shadowColor = "#c8dcff";
     ctx.fillStyle = "#dbe8f4";
     ctx.beginPath();
-    ctx.arc(780, 72, 25 + Math.sin(time * 0.35) * 1.2, 0, Math.PI * 2);
+    ctx.arc(moonX, moonY, 25 + Math.sin(time * 0.35) * 1.2, 0, Math.PI * 2);
     ctx.fill();
     ctx.shadowBlur = 0;
     ctx.fillStyle = "#19283e";
     ctx.beginPath();
-    ctx.arc(791, 64, 24, 0, Math.PI * 2);
+    ctx.arc(moonX + 11, moonY - 8, 24, 0, Math.PI * 2);
     ctx.fill();
 
-    const beam = ctx.createLinearGradient(790, 80, 370, 540);
+    const beam = ctx.createLinearGradient(moonX + 10, moonY + 8, 370, 540);
     beam.addColorStop(0, "rgba(164, 199, 235, 0.13)");
     beam.addColorStop(0.55, "rgba(99, 145, 190, 0.055)");
     beam.addColorStop(1, "rgba(63, 104, 146, 0)");
     ctx.fillStyle = beam;
     ctx.beginPath();
-    ctx.moveTo(755, 92);
-    ctx.lineTo(805, 92);
+    ctx.moveTo(moonX - 25, moonY + 20);
+    ctx.lineTo(moonX + 25, moonY + 20);
     ctx.lineTo(530, WORLD.height);
     ctx.lineTo(250, WORLD.height);
     ctx.closePath();
@@ -955,7 +1122,7 @@
   function drawGrassyPath() {
     ctx.save();
     ctx.lineCap = "round";
-    ctx.strokeStyle = levelNumber === 2 ? "#315667" : "#75944e";
+    ctx.strokeStyle = levelNumber >= 2 ? "#315667" : "#75944e";
     ctx.lineWidth = 68;
     ctx.beginPath();
     ctx.moveTo(activeLevel.start.x, activeLevel.start.y);
@@ -976,10 +1143,10 @@
       activeLevel.exit.y
     );
     ctx.stroke();
-    ctx.strokeStyle = levelNumber === 2 ? "#3f6f79" : "#86a85d";
+    ctx.strokeStyle = levelNumber >= 2 ? "#3f6f79" : "#86a85d";
     ctx.lineWidth = 53;
     ctx.stroke();
-    ctx.strokeStyle = levelNumber === 2 ? "rgba(132, 184, 203, 0.17)" : "rgba(202, 214, 132, 0.18)";
+    ctx.strokeStyle = levelNumber >= 2 ? "rgba(132, 184, 203, 0.17)" : "rgba(202, 214, 132, 0.18)";
     ctx.lineWidth = 3;
     ctx.setLineDash([12, 18]);
     ctx.stroke();
@@ -1015,16 +1182,16 @@
     for (const point of activeLevel.recoveryPoints) {
       ctx.save();
       ctx.translate(point.x, point.y);
-      ctx.strokeStyle = levelNumber === 2 ? "rgba(112, 187, 216, 0.78)" : "rgba(112, 216, 192, 0.72)";
+      ctx.strokeStyle = levelNumber >= 2 ? "rgba(112, 187, 216, 0.78)" : "rgba(112, 216, 192, 0.72)";
       ctx.lineWidth = 2;
       ctx.setLineDash([6, 6]);
       ctx.beginPath();
       ctx.arc(0, 0, point.radius + Math.sin(time * 2) * 2, 0, Math.PI * 2);
       ctx.stroke();
       ctx.setLineDash([]);
-      ctx.fillStyle = levelNumber === 2 ? "#84c4d8" : "#e7c56b";
+      ctx.fillStyle = levelNumber >= 2 ? "#84c4d8" : "#e7c56b";
       ctx.fillRect(-3, -15, 6, 18);
-      ctx.fillStyle = levelNumber === 2 ? "#6e7cff" : "#f06a43";
+      ctx.fillStyle = levelNumber >= 2 ? "#6e7cff" : "#f06a43";
       ctx.beginPath();
       ctx.moveTo(-9, 4);
       ctx.lineTo(0, -9);
@@ -1043,11 +1210,11 @@
     const time = performance.now() / 1000;
     for (const pool of activeLevel.pools) {
       ctx.save();
-      ctx.fillStyle = levelNumber === 2 ? "rgba(23, 67, 108, 0.78)" : "rgba(73, 142, 143, 0.62)";
+      ctx.fillStyle = levelNumber >= 2 ? "rgba(23, 67, 108, 0.78)" : "rgba(73, 142, 143, 0.62)";
       ctx.beginPath();
       ctx.ellipse(pool.x, pool.y, pool.rx, pool.ry, 0, 0, Math.PI * 2);
       ctx.fill();
-      ctx.strokeStyle = levelNumber === 2 ? "rgba(120, 181, 224, 0.28)" : "rgba(193, 225, 185, 0.24)";
+      ctx.strokeStyle = levelNumber >= 2 ? "rgba(120, 181, 224, 0.28)" : "rgba(193, 225, 185, 0.24)";
       ctx.lineWidth = 2;
       for (let i = 0; i < 3; i++) {
         const offset = Math.sin(time * 0.7 + i) * 2;
@@ -1064,11 +1231,11 @@
     const time = performance.now() / 1000;
     for (const water of biome.deepWater) {
       ctx.save();
-      ctx.fillStyle = levelNumber === 2 ? "#0b3159" : "#154d58";
+      ctx.fillStyle = levelNumber >= 2 ? "#0b3159" : "#154d58";
       ctx.beginPath();
       ctx.ellipse(water.x, water.y, water.rx, water.ry, 0, 0, Math.PI * 2);
       ctx.fill();
-      ctx.strokeStyle = levelNumber === 2 ? "rgba(96, 165, 220, 0.34)" : "rgba(116, 191, 183, 0.28)";
+      ctx.strokeStyle = levelNumber >= 2 ? "rgba(96, 165, 220, 0.34)" : "rgba(116, 191, 183, 0.28)";
       ctx.lineWidth = 2;
       for (let i = 0; i < 4; i++) {
         const offset = Math.sin(time * 0.9 + i) * 3;
@@ -1085,7 +1252,7 @@
     const time = performance.now() / 1000;
     for (const current of currents) {
       ctx.save();
-      ctx.strokeStyle = levelNumber === 2
+      ctx.strokeStyle = levelNumber >= 2
         ? "rgba(143, 208, 246, 0.42)"
         : "rgba(198, 234, 181, 0.38)";
       ctx.lineWidth = 2;
@@ -1113,11 +1280,11 @@
       ctx.save();
       ctx.translate(obstacle.x, obstacle.y);
       ctx.rotate(Math.sin(time * 0.7 + obstacle.phase) * 0.16);
-      ctx.fillStyle = levelNumber === 2 ? "#3f4b45" : "#4f4935";
+      ctx.fillStyle = levelNumber >= 2 ? "#3f4b45" : "#4f4935";
       ctx.beginPath();
       ctx.ellipse(0, 0, obstacle.radius * 1.45, obstacle.radius * 0.72, 0, 0, Math.PI * 2);
       ctx.fill();
-      ctx.fillStyle = levelNumber === 2 ? "#6a7468" : "#7a6a49";
+      ctx.fillStyle = levelNumber >= 2 ? "#6a7468" : "#7a6a49";
       ctx.beginPath();
       ctx.ellipse(-obstacle.radius * 0.25, -obstacle.radius * 0.12, obstacle.radius * 0.65, obstacle.radius * 0.23, 0, 0, Math.PI * 2);
       ctx.fill();
@@ -1130,8 +1297,8 @@
   function drawWaterChannels() {
     const time = performance.now() / 1000;
     ctx.save();
-    ctx.globalAlpha = levelNumber === 2 ? 0.72 : 0.54;
-    ctx.fillStyle = levelNumber === 2 ? "#0d2f57" : "#2e7c75";
+    ctx.globalAlpha = levelNumber >= 2 ? 0.72 : 0.54;
+    ctx.fillStyle = levelNumber >= 2 ? "#0d2f57" : "#2e7c75";
     ctx.beginPath();
     ctx.moveTo(-40, 95);
     ctx.bezierCurveTo(180, 38, 300, 183, 500, 127);
@@ -1142,7 +1309,7 @@
     ctx.closePath();
     ctx.fill();
 
-    ctx.strokeStyle = levelNumber === 2 ? "rgba(91, 151, 211, 0.26)" : "rgba(118, 190, 157, 0.18)";
+    ctx.strokeStyle = levelNumber >= 2 ? "rgba(91, 151, 211, 0.26)" : "rgba(118, 190, 157, 0.18)";
     ctx.lineWidth = 2;
     for (let i = 0; i < 9; i++) {
       const y = 105 + i * 9 + Math.sin(time * 0.8 + i) * 2;
@@ -1153,7 +1320,7 @@
       ctx.stroke();
     }
 
-    ctx.strokeStyle = levelNumber === 2 ? "rgba(154, 205, 244, 0.3)" : "rgba(220, 247, 201, 0.22)";
+    ctx.strokeStyle = levelNumber >= 2 ? "rgba(154, 205, 244, 0.3)" : "rgba(220, 247, 201, 0.22)";
     ctx.lineWidth = 1;
     for (let i = 0; i < 7; i++) {
       const x = ((time * 35 + i * 157) % (WORLD.width + 120)) - 60;
@@ -1173,9 +1340,9 @@
       ctx.translate(bridge.x, bridge.y);
       ctx.rotate(bridge.angle);
       ctx.scale(progress, 1);
-      ctx.fillStyle = levelNumber === 2 ? "#5b4b3d" : "#6b5032";
+      ctx.fillStyle = levelNumber >= 2 ? "#5b4b3d" : "#6b5032";
       ctx.fillRect(-bridge.length / 2, -bridge.width / 2, bridge.length, bridge.width);
-      ctx.fillStyle = levelNumber === 2 ? "#8a7458" : "#9b7650";
+      ctx.fillStyle = levelNumber >= 2 ? "#8a7458" : "#9b7650";
       for (let x = -bridge.length / 2 + 8; x < bridge.length / 2; x += 24) {
         ctx.fillRect(x, -bridge.width / 2 + 4, 3, bridge.width - 8);
       }
@@ -1193,9 +1360,9 @@
       ctx.translate(gate.x, gate.y);
       ctx.rotate(gate.angle);
       ctx.translate(0, -progress * gate.height);
-      ctx.fillStyle = levelNumber === 2 ? "#2e4d62" : "#4d5c43";
+      ctx.fillStyle = levelNumber >= 2 ? "#2e4d62" : "#4d5c43";
       ctx.fillRect(-gate.width / 2, -gate.height / 2, gate.width, gate.height);
-      ctx.fillStyle = levelNumber === 2 ? "#72abc3" : "#91ac67";
+      ctx.fillStyle = levelNumber >= 2 ? "#72abc3" : "#91ac67";
       for (let y = -gate.height / 2 + 8; y < gate.height / 2; y += 16) {
         ctx.fillRect(-gate.width / 2 + 3, y, gate.width - 6, 3);
       }
@@ -1246,11 +1413,11 @@
       ctx.save();
       ctx.translate(patch.x, patch.y);
       ctx.rotate(patch.angle);
-      ctx.fillStyle = levelNumber === 2 ? "rgba(27, 31, 40, 0.72)" : "rgba(65, 47, 31, 0.66)";
+      ctx.fillStyle = levelNumber >= 2 ? "rgba(27, 31, 40, 0.72)" : "rgba(65, 47, 31, 0.66)";
       ctx.beginPath();
       ctx.ellipse(0, 0, patch.rx, patch.ry, 0, 0, Math.PI * 2);
       ctx.fill();
-      ctx.fillStyle = levelNumber === 2 ? "rgba(48, 61, 75, 0.28)" : "rgba(111, 81, 48, 0.24)";
+      ctx.fillStyle = levelNumber >= 2 ? "rgba(48, 61, 75, 0.28)" : "rgba(111, 81, 48, 0.24)";
       ctx.beginPath();
       ctx.ellipse(-patch.rx * 0.2, -2, patch.rx * 0.48, patch.ry * 0.35, 0, 0, Math.PI * 2);
       ctx.fill();
@@ -1278,7 +1445,7 @@
 
   function drawGrass() {
     const time = performance.now() / 1000;
-    const colors = levelNumber === 2
+    const colors = levelNumber >= 2
       ? ["#1f3d43", "#274b50", "#315750"]
       : ["#2f6b3e", "#3e7950", "#557b42"];
     ctx.lineWidth = 1.5;
@@ -1298,7 +1465,7 @@
 
   function drawStones() {
     for (const stone of biome.stones) {
-      const shades = levelNumber === 2
+      const shades = levelNumber >= 2
         ? ["#293b49", "#354f60", "#1e3342"]
         : ["#526052", "#687267", "#3f5147"];
       ctx.fillStyle = shades[stone.shade];
@@ -1312,12 +1479,12 @@
     const time = performance.now() / 1000;
     for (const lily of biome.lilies) {
       const drift = Math.sin(time + lily.phase) * 1.5;
-      ctx.fillStyle = levelNumber === 2 ? "#1d4452" : "#376b45";
+      ctx.fillStyle = levelNumber >= 2 ? "#1d4452" : "#376b45";
       ctx.beginPath();
       ctx.arc(lily.x + drift, lily.y, lily.size, 0.18, Math.PI * 1.82);
       ctx.lineTo(lily.x + drift, lily.y);
       ctx.fill();
-      ctx.fillStyle = levelNumber === 2 ? "#75a7a5" : "#8ab865";
+      ctx.fillStyle = levelNumber >= 2 ? "#75a7a5" : "#8ab865";
       ctx.fillRect(lily.x + drift - 1, lily.y - lily.size * 0.35, 2, 2);
     }
   }
@@ -1326,20 +1493,20 @@
     ctx.save();
     ctx.translate(tree.x, tree.y);
     ctx.scale(tree.scale, tree.scale);
-    ctx.fillStyle = levelNumber === 2 ? "#08131d" : "#17251c";
+    ctx.fillStyle = levelNumber >= 2 ? "#08131d" : "#17251c";
     ctx.fillRect(-8, -8, 16, 49);
-    ctx.fillStyle = levelNumber === 2 ? "#10232b" : "#2f4a32";
+    ctx.fillStyle = levelNumber >= 2 ? "#10232b" : "#2f4a32";
     ctx.fillRect(-5, -5, 10, 43);
-    ctx.fillStyle = levelNumber === 2 ? "#18333c" : "#31583b";
+    ctx.fillStyle = levelNumber >= 2 ? "#18333c" : "#31583b";
     ctx.beginPath();
     ctx.arc(0, -18, 31, 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillStyle = levelNumber === 2 ? "#1d414a" : "#477648";
+    ctx.fillStyle = levelNumber >= 2 ? "#1d414a" : "#477648";
     ctx.beginPath();
     ctx.arc(-17, -27, 20, 0, Math.PI * 2);
     ctx.arc(19, -23, 21, 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillStyle = levelNumber === 2 ? "#2b5360" : "#648a51";
+    ctx.fillStyle = levelNumber >= 2 ? "#2b5360" : "#648a51";
     ctx.fillRect(-20, -39, 13, 8);
     ctx.fillRect(11, -32, 16, 7);
     ctx.restore();
@@ -1351,7 +1518,7 @@
       const x = (i * 79 + 18) % WORLD.width;
       const y = 62 + ((i * 117) % (WORLD.height - 78));
       const sway = Math.sin(time * 1.2 + i) * 2;
-      ctx.strokeStyle = levelNumber === 2
+      ctx.strokeStyle = levelNumber >= 2
         ? (i % 3 === 0 ? "#315c64" : "#1f4551")
         : (i % 3 === 0 ? "#5f8b4a" : "#3d6741");
       ctx.lineWidth = 2;
@@ -1381,6 +1548,24 @@
     ctx.restore();
   }
 
+  function drawLevelThreeAtmosphere() {
+    const time = performance.now() / 1000;
+    ctx.save();
+    ctx.globalCompositeOperation = "screen";
+    for (const mote of biome.motes) {
+      const x = mote.x + Math.sin(time * 0.72 + mote.phase) * mote.drift * 1.25;
+      const y = mote.y + Math.cos(time * 0.48 + mote.phase) * 13;
+      const pulse = 0.32 + Math.sin(time * 2.2 + mote.phase) * 0.24;
+      const colors = ["#8be9ff", "#c69cff", "#89ffd5"];
+      ctx.globalAlpha = Math.max(0.16, pulse);
+      ctx.shadowBlur = 10;
+      ctx.shadowColor = colors[mote.tone];
+      ctx.fillStyle = colors[mote.tone];
+      ctx.fillRect(Math.round(x), Math.round(y), mote.size * 1.25, mote.size * 1.25);
+    }
+    ctx.restore();
+  }
+
   function drawLevelMarkers() {
       const start = activeLevel.start;
       const exit = activeLevel.exit;
@@ -1388,7 +1573,7 @@
       const time = performance.now() / 1000;
 
       ctx.save();
-      const midnight = levelNumber === 2;
+      const midnight = levelNumber >= 2;
       ctx.strokeStyle = midnight ? "rgba(133, 202, 238, 0.88)" : "rgba(245, 239, 153, 0.86)";
       ctx.lineWidth = 3;
       ctx.setLineDash([7, 7]);
@@ -1437,14 +1622,14 @@
   function drawFog() {
     const time = performance.now() / 1000;
     ctx.save();
-    ctx.globalCompositeOperation = levelNumber === 2 ? "source-over" : "screen";
-    ctx.fillStyle = levelNumber === 2 ? "rgba(91, 129, 170, 0.075)" : "rgba(157, 181, 155, 0.055)";
-    const fogCount = levelNumber === 2 ? 8 : 5;
+    ctx.globalCompositeOperation = levelNumber >= 2 ? "source-over" : "screen";
+    ctx.fillStyle = levelNumber >= 2 ? "rgba(91, 129, 170, 0.075)" : "rgba(157, 181, 155, 0.055)";
+    const fogCount = levelNumber >= 2 ? (levelNumber === 3 ? 11 : 8) : 5;
     for (let i = 0; i < fogCount; i++) {
       const x = ((time * (8 + i * 2) + i * 260) % (WORLD.width + 240)) - 120;
-      const y = levelNumber === 2 ? 55 + i * 65 : 95 + i * 84;
+      const y = levelNumber >= 2 ? 55 + i * 65 : 95 + i * 84;
       ctx.beginPath();
-      ctx.ellipse(x, y, levelNumber === 2 ? 170 : 130, levelNumber === 2 ? 34 : 24, 0, 0, Math.PI * 2);
+      ctx.ellipse(x, y, levelNumber >= 2 ? 170 : 130, levelNumber >= 2 ? 34 : 24, 0, 0, Math.PI * 2);
       ctx.fill();
     }
     ctx.restore();
@@ -1452,7 +1637,7 @@
 
   function drawRipples() {
     ripples.forEach((ripple) => {
-      ctx.strokeStyle = levelNumber === 2
+      ctx.strokeStyle = levelNumber >= 2
         ? `rgba(118, 190, 231, ${ripple.life * 0.22})`
         : `rgba(185, 239, 69, ${ripple.life * 0.16})`;
       ctx.lineWidth = 1;
@@ -1664,7 +1849,7 @@
   function hasEscapeRequirements() {
     const exitHealth = activeLevel.exitHealth || 35;
     const exitStamina = activeLevel.exitStamina || 20;
-    const switchesReady = levelNumber !== 2 ||
+    const switchesReady = levelNumber === 1 ||
       activeLevel.switches.every((switchData) => mechanismState.switches[switchData.id]);
     return supplies >= supplyGoal &&
       health >= exitHealth &&
@@ -1860,7 +2045,7 @@
       WORLD.width * 0.65
     );
     vignette.addColorStop(0, "rgba(0,0,0,0)");
-    vignette.addColorStop(1, levelNumber === 2 ? "rgba(0,4,15,0.68)" : "rgba(0,0,0,0.48)");
+    vignette.addColorStop(1, levelNumber >= 2 ? "rgba(0,4,15,0.68)" : "rgba(0,0,0,0.48)");
     ctx.fillStyle = vignette;
     ctx.fillRect(0, 0, WORLD.width, WORLD.height);
   }
@@ -1930,6 +2115,7 @@
   });
   restartButton.addEventListener("click", () => {
     if (pendingLevelTwo) beginLevelTwo();
+    else if (pendingLevelThree) beginLevelThree();
     else startGame();
   });
   interactButton.addEventListener("pointerdown", (event) => {
@@ -1941,7 +2127,12 @@
     soundIcon.textContent = soundEnabled ? "♪" : "×";
     soundLabel.textContent = soundEnabled ? "ON" : "OFF";
     soundButton.setAttribute("aria-label", soundEnabled ? "Mute sound" : "Enable sound");
-    if (soundEnabled) tone(320, 0.08, "sine");
+    if (soundEnabled) {
+      if (levelNumber >= 2) startAtmosphericSound();
+      else tone(320, 0.08, "sine");
+    } else {
+      stopAtmosphericSound();
+    }
   });
 
   resizeCanvas();
