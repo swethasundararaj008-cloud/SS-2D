@@ -66,7 +66,7 @@
     ],
   };
   const LEVEL_TWO = {
-    name: "MURKY CROSSING",
+    name: "MIDNIGHT MARSH",
     start: { x: 105, y: 430 },
     exit: { x: 855, y: 105, radius: 34 },
     supplyGoal: 6,
@@ -249,6 +249,13 @@
       size: range(4, 10),
       phase: range(0, Math.PI * 2),
     }));
+    const mushrooms = Array.from({ length: levelNumber === 2 ? 22 : 0 }, () => ({
+      x: range(45, WORLD.width - 45),
+      y: range(80, WORLD.height - 45),
+      size: range(4, 9),
+      phase: range(0, Math.PI * 2),
+      tone: Math.floor(range(0, 3)),
+    }));
     const motes = Array.from({ length: levelNumber === 2 ? 24 : 48 }, () => ({
       x: range(20, WORLD.width - 20),
       y: range(65, WORLD.height - 20),
@@ -257,7 +264,7 @@
       drift: range(5, 16),
       tone: Math.floor(range(0, 3)),
     }));
-    return { grass, stones, mud, logs, deepWater, trees, lilies, motes };
+    return { grass, stones, mud, logs, deepWater, trees, lilies, motes, mushrooms };
   }
 
   function createEnemy(x, y, type) {
@@ -603,13 +610,20 @@
 
   function drawSwamp() {
     const gradient = ctx.createLinearGradient(0, 0, 0, WORLD.height);
-    gradient.addColorStop(0, "#6a9f55");
-    gradient.addColorStop(0.48, "#4e8448");
-    gradient.addColorStop(1, "#315d40");
+    if (levelNumber === 2) {
+      gradient.addColorStop(0, "#17233f");
+      gradient.addColorStop(0.48, "#132d3c");
+      gradient.addColorStop(1, "#091b27");
+    } else {
+      gradient.addColorStop(0, "#6a9f55");
+      gradient.addColorStop(0.48, "#4e8448");
+      gradient.addColorStop(1, "#315d40");
+    }
     ctx.fillStyle = gradient;
     ctx.fillRect(0, 0, WORLD.width, WORLD.height);
 
-    drawSunRays();
+    if (levelNumber === 2) drawMoonlight();
+    else drawSunRays();
     drawGrassyPath();
     drawRoutePaths();
     drawRecoveryPoints();
@@ -621,9 +635,11 @@
     drawGrass();
     drawStones();
     drawLilies();
+    if (levelNumber === 2) drawMoonShadows();
     biome.trees.forEach(drawTree);
     drawReedBeds();
     if (levelNumber === 1) drawLevelOneAtmosphere();
+    else drawMushrooms();
     drawLevelMarkers();
   }
 
@@ -651,10 +667,86 @@
     ctx.fill();
   }
 
+  function drawMoonlight() {
+    const time = performance.now() / 1000;
+    const glow = ctx.createRadialGradient(780, 72, 10, 780, 72, 190);
+    glow.addColorStop(0, "rgba(202, 226, 255, 0.34)");
+    glow.addColorStop(0.28, "rgba(122, 166, 220, 0.13)");
+    glow.addColorStop(1, "rgba(68, 107, 158, 0)");
+    ctx.fillStyle = glow;
+    ctx.fillRect(560, 0, 400, 330);
+
+    ctx.save();
+    ctx.shadowBlur = 28;
+    ctx.shadowColor = "#c8dcff";
+    ctx.fillStyle = "#dbe8f4";
+    ctx.beginPath();
+    ctx.arc(780, 72, 25 + Math.sin(time * 0.35) * 1.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = "#19283e";
+    ctx.beginPath();
+    ctx.arc(791, 64, 24, 0, Math.PI * 2);
+    ctx.fill();
+
+    const beam = ctx.createLinearGradient(790, 80, 370, 540);
+    beam.addColorStop(0, "rgba(164, 199, 235, 0.13)");
+    beam.addColorStop(0.55, "rgba(99, 145, 190, 0.055)");
+    beam.addColorStop(1, "rgba(63, 104, 146, 0)");
+    ctx.fillStyle = beam;
+    ctx.beginPath();
+    ctx.moveTo(755, 92);
+    ctx.lineTo(805, 92);
+    ctx.lineTo(530, WORLD.height);
+    ctx.lineTo(250, WORLD.height);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function drawMoonShadows() {
+    ctx.save();
+    ctx.fillStyle = "rgba(2, 8, 18, 0.38)";
+    for (const tree of biome.trees) {
+      ctx.save();
+      ctx.translate(tree.x + 24 * tree.scale, tree.y + 25 * tree.scale);
+      ctx.rotate(-0.62);
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 45 * tree.scale, 10 * tree.scale, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+    ctx.restore();
+  }
+
+  function drawMushrooms() {
+    const time = performance.now() / 1000;
+    const colors = ["#78d9da", "#87a7ff", "#b4f0aa"];
+    for (const mushroom of biome.mushrooms) {
+      const pulse = 0.82 + Math.sin(time * 1.8 + mushroom.phase) * 0.18;
+      ctx.save();
+      ctx.translate(mushroom.x, mushroom.y);
+      ctx.scale(pulse, pulse);
+      ctx.shadowBlur = 16;
+      ctx.shadowColor = colors[mushroom.tone];
+      ctx.fillStyle = "#9ed6d2";
+      ctx.fillRect(-1, -mushroom.size * 0.35, 2, mushroom.size * 1.15);
+      ctx.fillStyle = colors[mushroom.tone];
+      ctx.beginPath();
+      ctx.ellipse(0, -mushroom.size * 0.45, mushroom.size, mushroom.size * 0.58, 0, Math.PI, Math.PI * 2);
+      ctx.fill();
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = "#e8ffff";
+      ctx.fillRect(-mushroom.size * 0.45, -mushroom.size * 0.52, 2, 2);
+      ctx.fillRect(mushroom.size * 0.28, -mushroom.size * 0.42, 2, 2);
+      ctx.restore();
+    }
+  }
+
   function drawGrassyPath() {
     ctx.save();
     ctx.lineCap = "round";
-    ctx.strokeStyle = "#75944e";
+    ctx.strokeStyle = levelNumber === 2 ? "#315667" : "#75944e";
     ctx.lineWidth = 68;
     ctx.beginPath();
     ctx.moveTo(activeLevel.start.x, activeLevel.start.y);
@@ -675,10 +767,10 @@
       activeLevel.exit.y
     );
     ctx.stroke();
-    ctx.strokeStyle = "#86a85d";
+    ctx.strokeStyle = levelNumber === 2 ? "#3f6f79" : "#86a85d";
     ctx.lineWidth = 53;
     ctx.stroke();
-    ctx.strokeStyle = "rgba(202, 214, 132, 0.18)";
+    ctx.strokeStyle = levelNumber === 2 ? "rgba(132, 184, 203, 0.17)" : "rgba(202, 214, 132, 0.18)";
     ctx.lineWidth = 3;
     ctx.setLineDash([12, 18]);
     ctx.stroke();
@@ -714,16 +806,16 @@
     for (const point of activeLevel.recoveryPoints) {
       ctx.save();
       ctx.translate(point.x, point.y);
-      ctx.strokeStyle = "rgba(112, 216, 192, 0.72)";
+      ctx.strokeStyle = levelNumber === 2 ? "rgba(112, 187, 216, 0.78)" : "rgba(112, 216, 192, 0.72)";
       ctx.lineWidth = 2;
       ctx.setLineDash([6, 6]);
       ctx.beginPath();
       ctx.arc(0, 0, point.radius + Math.sin(time * 2) * 2, 0, Math.PI * 2);
       ctx.stroke();
       ctx.setLineDash([]);
-      ctx.fillStyle = "#e7c56b";
+      ctx.fillStyle = levelNumber === 2 ? "#84c4d8" : "#e7c56b";
       ctx.fillRect(-3, -15, 6, 18);
-      ctx.fillStyle = "#f06a43";
+      ctx.fillStyle = levelNumber === 2 ? "#6e7cff" : "#f06a43";
       ctx.beginPath();
       ctx.moveTo(-9, 4);
       ctx.lineTo(0, -9);
@@ -742,11 +834,11 @@
     const time = performance.now() / 1000;
     for (const pool of activeLevel.pools) {
       ctx.save();
-      ctx.fillStyle = "rgba(73, 142, 143, 0.62)";
+      ctx.fillStyle = levelNumber === 2 ? "rgba(23, 67, 108, 0.78)" : "rgba(73, 142, 143, 0.62)";
       ctx.beginPath();
       ctx.ellipse(pool.x, pool.y, pool.rx, pool.ry, 0, 0, Math.PI * 2);
       ctx.fill();
-      ctx.strokeStyle = "rgba(193, 225, 185, 0.24)";
+      ctx.strokeStyle = levelNumber === 2 ? "rgba(120, 181, 224, 0.28)" : "rgba(193, 225, 185, 0.24)";
       ctx.lineWidth = 2;
       for (let i = 0; i < 3; i++) {
         const offset = Math.sin(time * 0.7 + i) * 2;
@@ -763,11 +855,11 @@
     const time = performance.now() / 1000;
     for (const water of biome.deepWater) {
       ctx.save();
-      ctx.fillStyle = "#154d58";
+      ctx.fillStyle = levelNumber === 2 ? "#0b3159" : "#154d58";
       ctx.beginPath();
       ctx.ellipse(water.x, water.y, water.rx, water.ry, 0, 0, Math.PI * 2);
       ctx.fill();
-      ctx.strokeStyle = "rgba(116, 191, 183, 0.28)";
+      ctx.strokeStyle = levelNumber === 2 ? "rgba(96, 165, 220, 0.34)" : "rgba(116, 191, 183, 0.28)";
       ctx.lineWidth = 2;
       for (let i = 0; i < 4; i++) {
         const offset = Math.sin(time * 0.9 + i) * 3;
@@ -782,8 +874,8 @@
   function drawWaterChannels() {
     const time = performance.now() / 1000;
     ctx.save();
-    ctx.globalAlpha = 0.54;
-    ctx.fillStyle = "#2e7c75";
+    ctx.globalAlpha = levelNumber === 2 ? 0.72 : 0.54;
+    ctx.fillStyle = levelNumber === 2 ? "#0d2f57" : "#2e7c75";
     ctx.beginPath();
     ctx.moveTo(-40, 95);
     ctx.bezierCurveTo(180, 38, 300, 183, 500, 127);
@@ -794,7 +886,7 @@
     ctx.closePath();
     ctx.fill();
 
-    ctx.strokeStyle = "rgba(118, 190, 157, 0.18)";
+    ctx.strokeStyle = levelNumber === 2 ? "rgba(91, 151, 211, 0.26)" : "rgba(118, 190, 157, 0.18)";
     ctx.lineWidth = 2;
     for (let i = 0; i < 9; i++) {
       const y = 105 + i * 9 + Math.sin(time * 0.8 + i) * 2;
@@ -805,7 +897,7 @@
       ctx.stroke();
     }
 
-    ctx.strokeStyle = "rgba(220, 247, 201, 0.22)";
+    ctx.strokeStyle = levelNumber === 2 ? "rgba(154, 205, 244, 0.3)" : "rgba(220, 247, 201, 0.22)";
     ctx.lineWidth = 1;
     for (let i = 0; i < 7; i++) {
       const x = ((time * 35 + i * 157) % (WORLD.width + 120)) - 60;
@@ -823,11 +915,11 @@
       ctx.save();
       ctx.translate(patch.x, patch.y);
       ctx.rotate(patch.angle);
-      ctx.fillStyle = "rgba(65, 47, 31, 0.66)";
+      ctx.fillStyle = levelNumber === 2 ? "rgba(27, 31, 40, 0.72)" : "rgba(65, 47, 31, 0.66)";
       ctx.beginPath();
       ctx.ellipse(0, 0, patch.rx, patch.ry, 0, 0, Math.PI * 2);
       ctx.fill();
-      ctx.fillStyle = "rgba(111, 81, 48, 0.24)";
+      ctx.fillStyle = levelNumber === 2 ? "rgba(48, 61, 75, 0.28)" : "rgba(111, 81, 48, 0.24)";
       ctx.beginPath();
       ctx.ellipse(-patch.rx * 0.2, -2, patch.rx * 0.48, patch.ry * 0.35, 0, 0, Math.PI * 2);
       ctx.fill();
@@ -855,7 +947,9 @@
 
   function drawGrass() {
     const time = performance.now() / 1000;
-    const colors = ["#2f6b3e", "#3e7950", "#557b42"];
+    const colors = levelNumber === 2
+      ? ["#1f3d43", "#274b50", "#315750"]
+      : ["#2f6b3e", "#3e7950", "#557b42"];
     ctx.lineWidth = 1.5;
     for (const tuft of biome.grass) {
       const sway = Math.sin(time * 1.5 + tuft.phase) * (levelNumber === 1 ? 2.8 : 2);
@@ -873,7 +967,9 @@
 
   function drawStones() {
     for (const stone of biome.stones) {
-      const shades = ["#526052", "#687267", "#3f5147"];
+      const shades = levelNumber === 2
+        ? ["#293b49", "#354f60", "#1e3342"]
+        : ["#526052", "#687267", "#3f5147"];
       ctx.fillStyle = shades[stone.shade];
       ctx.fillRect(stone.x - stone.size * 0.55, stone.y - stone.size * 0.35, stone.size, stone.size * 0.72);
       ctx.fillStyle = "rgba(198, 211, 183, 0.18)";
@@ -885,12 +981,12 @@
     const time = performance.now() / 1000;
     for (const lily of biome.lilies) {
       const drift = Math.sin(time + lily.phase) * 1.5;
-      ctx.fillStyle = "#376b45";
+      ctx.fillStyle = levelNumber === 2 ? "#1d4452" : "#376b45";
       ctx.beginPath();
       ctx.arc(lily.x + drift, lily.y, lily.size, 0.18, Math.PI * 1.82);
       ctx.lineTo(lily.x + drift, lily.y);
       ctx.fill();
-      ctx.fillStyle = "#8ab865";
+      ctx.fillStyle = levelNumber === 2 ? "#75a7a5" : "#8ab865";
       ctx.fillRect(lily.x + drift - 1, lily.y - lily.size * 0.35, 2, 2);
     }
   }
@@ -899,20 +995,20 @@
     ctx.save();
     ctx.translate(tree.x, tree.y);
     ctx.scale(tree.scale, tree.scale);
-    ctx.fillStyle = "#17251c";
+    ctx.fillStyle = levelNumber === 2 ? "#08131d" : "#17251c";
     ctx.fillRect(-8, -8, 16, 49);
-    ctx.fillStyle = "#2f4a32";
+    ctx.fillStyle = levelNumber === 2 ? "#10232b" : "#2f4a32";
     ctx.fillRect(-5, -5, 10, 43);
-    ctx.fillStyle = "#31583b";
+    ctx.fillStyle = levelNumber === 2 ? "#18333c" : "#31583b";
     ctx.beginPath();
     ctx.arc(0, -18, 31, 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillStyle = "#477648";
+    ctx.fillStyle = levelNumber === 2 ? "#1d414a" : "#477648";
     ctx.beginPath();
     ctx.arc(-17, -27, 20, 0, Math.PI * 2);
     ctx.arc(19, -23, 21, 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillStyle = "#648a51";
+    ctx.fillStyle = levelNumber === 2 ? "#2b5360" : "#648a51";
     ctx.fillRect(-20, -39, 13, 8);
     ctx.fillRect(11, -32, 16, 7);
     ctx.restore();
@@ -924,7 +1020,9 @@
       const x = (i * 79 + 18) % WORLD.width;
       const y = 62 + ((i * 117) % (WORLD.height - 78));
       const sway = Math.sin(time * 1.2 + i) * 2;
-      ctx.strokeStyle = i % 3 === 0 ? "#5f8b4a" : "#3d6741";
+      ctx.strokeStyle = levelNumber === 2
+        ? (i % 3 === 0 ? "#315c64" : "#1f4551")
+        : (i % 3 === 0 ? "#5f8b4a" : "#3d6741");
       ctx.lineWidth = 2;
       ctx.beginPath();
       ctx.moveTo(x, y);
@@ -959,35 +1057,42 @@
       const time = performance.now() / 1000;
 
       ctx.save();
-      ctx.strokeStyle = "rgba(245, 239, 153, 0.86)";
+      const midnight = levelNumber === 2;
+      ctx.strokeStyle = midnight ? "rgba(133, 202, 238, 0.88)" : "rgba(245, 239, 153, 0.86)";
       ctx.lineWidth = 3;
       ctx.setLineDash([7, 7]);
       ctx.beginPath();
       ctx.arc(start.x, start.y, 31 + Math.sin(time * 2) * 2, 0, Math.PI * 2);
       ctx.stroke();
       ctx.setLineDash([]);
-      ctx.fillStyle = "#f7e78a";
+      ctx.fillStyle = midnight ? "#93d1ec" : "#f7e78a";
       ctx.fillRect(start.x - 2, start.y - 21, 4, 23);
       ctx.beginPath();
       ctx.moveTo(start.x + 2, start.y - 20);
       ctx.lineTo(start.x + 17, start.y - 14);
       ctx.lineTo(start.x + 2, start.y - 8);
       ctx.fill();
-      ctx.fillStyle = "#f3f1c4";
+      ctx.fillStyle = midnight ? "#d6eff8" : "#f3f1c4";
       ctx.font = "600 11px monospace";
       ctx.textAlign = "center";
       ctx.fillText("START", start.x, start.y + 43);
 
       ctx.shadowBlur = exitReady ? 22 : 8;
-      ctx.shadowColor = exitReady ? "#b9ef45" : "#d5b85c";
-      ctx.fillStyle = exitReady ? "#b9ef45" : "#b89a4f";
+      ctx.shadowColor = exitReady
+        ? (midnight ? "#87e8ff" : "#b9ef45")
+        : (midnight ? "#4f7899" : "#d5b85c");
+      ctx.fillStyle = exitReady
+        ? (midnight ? "#87e8ff" : "#b9ef45")
+        : (midnight ? "#385b74" : "#b89a4f");
       ctx.fillRect(exit.x - 27, exit.y - 24, 8, 48);
       ctx.fillRect(exit.x + 19, exit.y - 24, 8, 48);
       ctx.fillRect(exit.x - 27, exit.y - 24, 54, 8);
       ctx.shadowBlur = 0;
-      ctx.fillStyle = exitReady ? "rgba(185, 239, 69, 0.15)" : "rgba(15, 24, 17, 0.5)";
+      ctx.fillStyle = exitReady
+        ? (midnight ? "rgba(135, 232, 255, 0.16)" : "rgba(185, 239, 69, 0.15)")
+        : "rgba(15, 24, 17, 0.5)";
       ctx.fillRect(exit.x - 19, exit.y - 16, 38, 40);
-      ctx.fillStyle = "#eef5d6";
+      ctx.fillStyle = midnight ? "#d8effb" : "#eef5d6";
       ctx.fillText(exitReady ? "EXIT" : `EXIT • NEEDS: ${supplyGoal} / 35 / 20`, exit.x, exit.y + 43);
       ctx.restore();
   }
@@ -995,13 +1100,14 @@
   function drawFog() {
     const time = performance.now() / 1000;
     ctx.save();
-    ctx.globalCompositeOperation = "screen";
-    ctx.fillStyle = "rgba(157, 181, 155, 0.055)";
-    for (let i = 0; i < 5; i++) {
+    ctx.globalCompositeOperation = levelNumber === 2 ? "source-over" : "screen";
+    ctx.fillStyle = levelNumber === 2 ? "rgba(91, 129, 170, 0.075)" : "rgba(157, 181, 155, 0.055)";
+    const fogCount = levelNumber === 2 ? 8 : 5;
+    for (let i = 0; i < fogCount; i++) {
       const x = ((time * (8 + i * 2) + i * 260) % (WORLD.width + 240)) - 120;
-      const y = 95 + i * 84;
+      const y = levelNumber === 2 ? 55 + i * 65 : 95 + i * 84;
       ctx.beginPath();
-      ctx.ellipse(x, y, 130, 24, 0, 0, Math.PI * 2);
+      ctx.ellipse(x, y, levelNumber === 2 ? 170 : 130, levelNumber === 2 ? 34 : 24, 0, 0, Math.PI * 2);
       ctx.fill();
     }
     ctx.restore();
@@ -1009,7 +1115,9 @@
 
   function drawRipples() {
     ripples.forEach((ripple) => {
-      ctx.strokeStyle = `rgba(185, 239, 69, ${ripple.life * 0.16})`;
+      ctx.strokeStyle = levelNumber === 2
+        ? `rgba(118, 190, 231, ${ripple.life * 0.22})`
+        : `rgba(185, 239, 69, ${ripple.life * 0.16})`;
       ctx.lineWidth = 1;
       ctx.beginPath();
       ctx.ellipse(ripple.x, ripple.y, ripple.radius, ripple.radius * 0.4, 0, 0, Math.PI * 2);
@@ -1334,7 +1442,7 @@
       WORLD.width * 0.65
     );
     vignette.addColorStop(0, "rgba(0,0,0,0)");
-    vignette.addColorStop(1, "rgba(0,0,0,0.48)");
+    vignette.addColorStop(1, levelNumber === 2 ? "rgba(0,4,15,0.68)" : "rgba(0,0,0,0.48)");
     ctx.fillStyle = vignette;
     ctx.fillRect(0, 0, WORLD.width, WORLD.height);
   }
