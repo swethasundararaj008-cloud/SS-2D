@@ -81,7 +81,10 @@
     start: { x: 105, y: 430 },
     exit: { x: 855, y: 105, radius: 34 },
     supplyGoal: 6,
-    pickupCount: 14,
+    pickupCount: 10,
+    staminaLimit: 72,
+    exitHealth: 40,
+    exitStamina: 18,
     safeRoute: [
       { x: 105, y: 430 },
       { x: 270, y: 390 },
@@ -106,8 +109,8 @@
       { x: 505, y: 245, rx: 52, ry: 17 },
     ],
     switches: [
-      { id: "level2_bridge", x: 195, y: 455, radius: 24, label: "ACTIVATE BRIDGE" },
-      { id: "level2_gate", x: 690, y: 245, radius: 24, label: "OPEN GATE" },
+      { id: "level2_bridge", x: 195, y: 455, radius: 24, label: "ACTIVATE BRIDGE", staminaCost: 14 },
+      { id: "level2_gate", x: 690, y: 245, radius: 24, label: "OPEN GATE", staminaCost: 14 },
     ],
     bridges: [
       { id: "level2_bridge", switchId: "level2_bridge", x: 315, y: 455, length: 164, width: 34, angle: 0, waterIndex: 0 },
@@ -123,6 +126,7 @@
   let levelNumber = 1;
   let activeLevel = LEVEL_ONE;
   let supplyGoal = SUPPLY_GOAL;
+  let staminaLimit = 100;
   let pendingLevelTwo = false;
   let progressionTimer = null;
   let lastTime = 0;
@@ -167,9 +171,10 @@
     levelNumber = level;
     activeLevel = level === 2 ? LEVEL_TWO : LEVEL_ONE;
     supplyGoal = activeLevel.supplyGoal || SUPPLY_GOAL;
+    staminaLimit = activeLevel.staminaLimit || 100;
     elapsed = 0;
     health = 100;
-    stamina = 100;
+    stamina = staminaLimit;
     exhausted = false;
     currentRoute = "wild";
     lastExitWarning = -1;
@@ -353,7 +358,9 @@
       !isPickupSpawnSafe(x, y)
     );
 
-    const types = ["crate", "berry", "medkit", "ration", "berry", "crate", "ration", "berry", "medkit", "crate", "crate", "crate", "berry", "crate"];
+    const types = levelNumber === 2
+      ? ["crate", "berry", "crate", "ration", "crate", "medkit", "crate", "berry", "crate", "crate"]
+      : ["crate", "berry", "medkit", "ration", "berry", "crate", "ration", "berry", "medkit", "crate", "crate", "crate", "berry", "crate"];
     return {
       x,
       y,
@@ -504,12 +511,12 @@
         ? (dx < 0 ? "left" : "right")
         : (dy < 0 ? "up" : "down");
       player.walkCycle += Math.hypot(player.vx, player.vy) * dt * 0.055;
-      stamina = clamp(stamina - (sprinting ? 32 : 3.5) * routeDrain * dt, 0, 100);
+      stamina = clamp(stamina - (sprinting ? 32 : 3.5) * routeDrain * dt, 0, staminaLimit);
     } else {
       const friction = 1350;
       player.vx = moveToward(player.vx, 0, friction * dt);
       player.vy = moveToward(player.vy, 0, friction * dt);
-      stamina = clamp(stamina + (recoveryPoint ? 46 : 24) * dt, 0, 100);
+      stamina = clamp(stamina + (recoveryPoint ? 46 : 24) * dt, 0, staminaLimit);
       if (recoveryPoint) health = clamp(health + 6 * dt, 0, 100);
     }
 
@@ -598,7 +605,7 @@
       if (ellipseContains(current, player.x, player.y, player.radius)) {
         player.vx += current.forceX * dt;
         player.vy += current.forceY * dt;
-        stamina = clamp(stamina - 9 * dt, 0, 100);
+        stamina = clamp(stamina - 9 * dt, 0, staminaLimit);
         inCurrent = true;
       }
     }
@@ -635,7 +642,7 @@
     const reward = rewards[pickup.type];
     if (pickup.type === "crate") supplies++;
     health = clamp(health + reward.health, 0, 100);
-    stamina = clamp(stamina + reward.stamina, 0, 100);
+    stamina = clamp(stamina + reward.stamina, 0, staminaLimit);
     if (stamina >= 28) exhausted = false;
     score += reward.score;
     burst(pickup.x, pickup.y, reward.color, 18);
@@ -681,6 +688,19 @@
   function activateNearbySwitch() {
     const switchData = getNearbySwitch();
     if (!switchData || mechanismState.switches[switchData.id]) return;
+    const staminaCost = switchData.staminaCost || 0;
+    if (stamina < staminaCost) {
+      rewardPopups.push({
+        x: switchData.x,
+        y: switchData.y - 25,
+        text: `NEED ${staminaCost} STAMINA`,
+        life: 1.2,
+        color: "#f06a43",
+      });
+      tone(130, 0.12, "square");
+      return;
+    }
+    stamina = clamp(stamina - staminaCost, 0, staminaLimit);
     mechanismState.switches[switchData.id] = true;
     score += 75;
     burst(switchData.x, switchData.y, "#74ddc1", 16);
@@ -707,16 +727,17 @@
 
   function updateHud() {
     healthBar.style.width = `${health}%`;
-    staminaBar.style.width = `${stamina}%`;
+    staminaBar.style.width = `${(stamina / staminaLimit) * 100}%`;
     staminaBar.classList.toggle("low", stamina <= 28);
     staminaStatus.className = exhausted ? "exhausted" : !player.moving ? "resting" : "";
+    const staminaLabel = levelNumber === 2 ? ` • ${staminaLimit} CAP` : "";
     staminaStatus.textContent = exhausted
       ? "EXHAUSTED — RECOVER"
       : !player.moving
         ? "RESTING"
         : stamina <= 28
           ? "LOW ENERGY"
-          : "READY";
+          : `READY${staminaLabel}`;
     routeStatusElement.textContent = `ROUTE: ${currentRoute.toUpperCase()}`;
     routeStatusElement.className = `route-status ${currentRoute}`;
     const remaining = Math.max(0, Math.ceil(GAME_DURATION - elapsed));
@@ -1162,7 +1183,11 @@
         ctx.fillStyle = "#b9ef45";
         ctx.font = "600 10px monospace";
         ctx.textAlign = "center";
-        ctx.fillText(`E - ${switchData.label}`, switchData.x, switchData.y - 27);
+        ctx.fillText(
+          `E - ${switchData.label}${switchData.staminaCost ? ` (-${switchData.staminaCost})` : ""}`,
+          switchData.x,
+          switchData.y - 27
+        );
         ctx.restore();
       }
     }
@@ -1351,7 +1376,13 @@
         : "rgba(15, 24, 17, 0.5)";
       ctx.fillRect(exit.x - 19, exit.y - 16, 38, 40);
       ctx.fillStyle = midnight ? "#d8effb" : "#eef5d6";
-      ctx.fillText(exitReady ? "EXIT" : `EXIT • NEEDS: ${supplyGoal} / 35 / 20`, exit.x, exit.y + 43);
+      const exitHealth = activeLevel.exitHealth || 35;
+      const exitStamina = activeLevel.exitStamina || 20;
+      ctx.fillText(
+        exitReady ? "EXIT" : `EXIT • NEEDS: ${supplyGoal} / ${exitHealth} / ${exitStamina}`,
+        exit.x,
+        exit.y + 43
+      );
       ctx.restore();
   }
 
@@ -1583,7 +1614,14 @@
   }
 
   function hasEscapeRequirements() {
-    return supplies >= supplyGoal && health >= 35 && stamina >= 20;
+    const exitHealth = activeLevel.exitHealth || 35;
+    const exitStamina = activeLevel.exitStamina || 20;
+    const switchesReady = levelNumber !== 2 ||
+      activeLevel.switches.every((switchData) => mechanismState.switches[switchData.id]);
+    return supplies >= supplyGoal &&
+      health >= exitHealth &&
+      stamina >= exitStamina &&
+      switchesReady;
   }
 
   function getRecoveryPoint() {
